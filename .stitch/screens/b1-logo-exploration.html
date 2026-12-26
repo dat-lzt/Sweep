@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=1080, initial-scale=1.0">
+  <title>B1 · Sweep App Logo 探索</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .glass-window {
+      background: rgba(8, 10, 14, 0.84);
+      backdrop-filter: blur(28px) saturate(140%);
+      -webkit-backdrop-filter: blur(28px) saturate(140%);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 24px 64px rgba(0, 0, 0, 0.72);
+    }
+    .glass-header {
+      background: rgba(13, 16, 22, 0.58);
+      backdrop-filter: blur(20px) saturate(150%);
+      -webkit-backdrop-filter: blur(20px) saturate(150%);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .glass-panel {
+      background: rgba(18, 22, 30, 0.54);
+      backdrop-filter: blur(18px) saturate(140%);
+      -webkit-backdrop-filter: blur(18px) saturate(140%);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    }
+    .glass-panel-featured {
+      background: rgba(18, 24, 36, 0.62);
+      backdrop-filter: blur(18px) saturate(150%);
+      -webkit-backdrop-filter: blur(18px) saturate(150%);
+      border: 1px solid rgba(122, 162, 255, 0.45);
+      box-shadow: inset 0 1px 0 rgba(122, 162, 255, 0.16), 0 0 28px -8px rgba(60, 227, 204, 0.15);
+    }
+  </style>
+</head>
+<body class="min-h-screen w-full bg-dark-surface-container-lowest text-dark-on-surface font-body flex items-center justify-center p-md">
+  <main class="relative w-[1080px] min-h-[720px] max-h-[720px] rounded-lg glass-window flex flex-col overflow-hidden">
+    <!-- Subtle Dual-Accent Atmospheric Depth -->
+    <div aria-hidden="true" class="pointer-events-none absolute inset-0 overflow-hidden">
+      <div class="absolute -top-28 -left-24 w-[460px] h-[460px] rounded-full" style="background: radial-gradient(circle, rgba(122,162,255,0.10) 0%, rgba(122,162,255,0) 70%);"></div>
+      <div class="absolute -bottom-32 -right-24 w-[500px] h-[500px] rounded-full" style="background: radial-gradient(circle, rgba(60,227,204,0.08) 0%, rgba(60,227,204,0) 70%);"></div>
+    </div>
+
+    <!-- Top Bar -->
+    <header class="relative z-10 h-[52px] px-xl glass-header flex items-center justify-between shrink-0">
+      <div class="flex items-center gap-md">
+        <div class="flex items-center gap-xs" aria-hidden="true">
+          <span class="w-2.5 h-2.5 rounded-full bg-dark-surface-container-highest"></span>
+          <span class="w-2.5 h-2.5 rounded-full bg-dark-surface-container-highest"></span>
+          <span class="w-2.5 h-2.5 rounded-full bg-dark-surface-container-highest"></span>
+        </div>
+        <span class="font-headline text-title-md text-dark-on-surface" data-design-text-token="title-md">B1 · Sweep App Logo 探索</span>
+      </div>
+      <div class="flex items-center gap-sm">
+        <span class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-dark-surface-container-high text-dark-on-surface-variant font-label text-label-sm" data-design-text-token="label-sm">纯矢量 SVG · 4 套方向对比</span>
+        <span class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-dark-secondary-container text-dark-on-secondary-container font-label text-label-sm" data-design-text-token="label-sm">macOS + Windows 原生质感</span>
+      </div>
+    </header>
+
+    <!-- Content -->
+    <section class="relative z-10 flex-1 p-xl flex flex-col justify-between gap-lg">
+      <div class="flex items-center justify-between">
+        <div>
+          <h1 class="font-headline text-headline-md text-dark-on-surface" data-design-text-token="headline-md">应用图标几何探索（24px — 512px 全尺度辨识）</h1>
+          <p class="text-body-sm text-dark-on-surface-variant mt-xs" data-design-text-token="body-sm">摒弃漩涡、新月、卡通星标与杀毒盾牌，聚焦精密机械刮刀、建筑切角与归零几何。</p>
+        </div>
+        <span class="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">画板 1080 × 720</span>
+      </div>
+
+      <!-- 4 Logo Cards -->
+      <div class="grid grid-cols-4 gap-lg items-stretch flex-1">
+        <!-- Option A (Recommended) -->
+        <article class="h-full rounded-md glass-panel-featured p-lg flex flex-col justify-between">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-label-md text-dark-primary" data-design-text-token="label-md">方案 A</span>
+            <span class="inline-flex items-center px-sm py-xs rounded-sm bg-dark-primary text-dark-on-primary font-label text-label-sm" data-design-text-token="label-sm">推荐方案</span>
+          </div>
+
+          <!-- Large 120px Preview -->
+          <div class="flex items-center justify-center py-md">
+            <svg width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="方案 A 大尺寸图标">
+              <defs>
+                <linearGradient id="b1-a-bg" x1="16" y1="12" x2="104" y2="108" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#161B26"/>
+                  <stop offset="100%" stop-color="#090B10"/>
+                </linearGradient>
+                <linearGradient id="b1-a-rim" x1="12" y1="12" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#7AA2FF" stop-opacity="0.72"/>
+                  <stop offset="100%" stop-color="#3CE3CC" stop-opacity="0.45"/>
+                </linearGradient>
+                <linearGradient id="b1-a-top" x1="28" y1="24" x2="90" y2="58" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#EDF0F7"/>
+                  <stop offset="100%" stop-color="#7AA2FF"/>
+                </linearGradient>
+                <linearGradient id="b1-a-bot" x1="30" y1="62" x2="92" y2="96" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#3CE3CC"/>
+                  <stop offset="100%" stop-color="#0FA896"/>
+                </linearGradient>
+              </defs>
+              <rect x="6" y="6" width="108" height="108" rx="28" fill="url(#b1-a-bg)" stroke="url(#b1-a-rim)" stroke-width="2.5"/>
+              <path d="M40 28H92L78 48H46L34 60H22L40 28Z" fill="url(#b1-a-top)"/>
+              <path d="M86 60H98L80 92H28L42 72H74L86 60Z" fill="url(#b1-a-bot)"/>
+            </svg>
+          </div>
+
+          <!-- Small Scale Previews -->
+          <div class="rounded bg-dark-surface-container p-md flex items-center justify-between border border-dark-outline-variant">
+            <div class="flex items-center gap-md">
+              <svg width="32" height="32" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="32px 预览">
+                <rect x="6" y="6" width="108" height="108" rx="28" fill="#0B0E14" stroke="#7AA2FF" stroke-opacity="0.55" stroke-width="3.5"/>
+                <path d="M40 28H92L78 48H46L34 60H22L40 28Z" fill="#EDF0F7"/>
+                <path d="M86 60H98L80 92H28L42 72H74L86 60Z" fill="#3CE3CC"/>
+              </svg>
+              <svg width="24" height="24" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="24px 预览">
+                <rect x="6" y="6" width="108" height="108" rx="28" fill="#0B0E14" stroke="#7AA2FF" stroke-opacity="0.55" stroke-width="4"/>
+                <path d="M40 28H92L78 48H46L34 60H22L40 28Z" fill="#EDF0F7"/>
+                <path d="M86 60H98L80 92H28L42 72H74L86 60Z" fill="#3CE3CC"/>
+              </svg>
+            </div>
+            <span class="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">32 / 24px</span>
+          </div>
+
+          <div class="pt-sm">
+            <h2 class="font-title text-title-md text-dark-on-surface" data-design-text-token="title-md">棱镜折面 · S 字标</h2>
+            <p class="text-body-sm text-dark-on-surface-variant mt-xs text-pretty" data-design-text-token="body-sm">冷钛银、霜青与冰钴蓝三段切面构成锐利 S 字母轮廓，兼具品牌首字母识别与精密工具质感。</p>
+          </div>
+        </article>
+
+        <!-- Option B -->
+        <article class="h-full rounded-md glass-panel p-lg flex flex-col justify-between">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-label-md text-dark-on-surface" data-design-text-token="label-md">方案 B</span>
+            <span class="inline-flex items-center px-sm py-xs rounded-sm bg-dark-surface-container-high text-dark-on-surface-variant font-label text-label-sm" data-design-text-token="label-sm">几何切面</span>
+          </div>
+
+          <div class="flex items-center justify-center py-md">
+            <svg width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="方案 B 大尺寸图标">
+              <rect x="4" y="4" width="112" height="112" rx="26" fill="#1A1C20" stroke="#424654" stroke-width="2"/>
+              <polygon points="28,32 76,32 52,88 28,88" fill="#333539"/>
+              <polygon points="76,32 94,32 70,88 52,88" fill="#4FDBC8"/>
+              <polygon points="62,56 94,56 82,88 50,88" fill="#008678"/>
+            </svg>
+          </div>
+
+          <div class="rounded bg-dark-surface-container p-md flex items-center justify-between border border-dark-outline-variant">
+            <div class="flex items-center gap-md">
+              <svg width="32" height="32" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="32px 预览">
+                <rect x="4" y="4" width="112" height="112" rx="26" fill="#1A1C20" stroke="#424654" stroke-width="3"/>
+                <polygon points="28,32 76,32 52,88 28,88" fill="#333539"/>
+                <polygon points="76,32 94,32 70,88 52,88" fill="#4FDBC8"/>
+              </svg>
+              <svg width="24" height="24" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="24px 预览">
+                <rect x="4" y="4" width="112" height="112" rx="26" fill="#1A1C20" stroke="#424654" stroke-width="4"/>
+                <polygon points="28,32 76,32 52,88 28,88" fill="#333539"/>
+                <polygon points="76,32 94,32 70,88 52,88" fill="#4FDBC8"/>
+              </svg>
+            </div>
+            <span class="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">32 / 24px</span>
+          </div>
+
+          <div class="pt-sm">
+            <h2 class="font-title text-title-md text-dark-on-surface" data-design-text-token="title-md">折纸楔形 · 双面剥离</h2>
+            <p class="text-body-sm text-dark-on-surface-variant mt-xs text-pretty" data-design-text-token="body-sm">用块面折角表现冗余缓存被剥离后的干净切面，偏冷静工程感，但品牌辨识度略弱于方案 A。</p>
+          </div>
+        </article>
+
+        <!-- Option C -->
+        <article class="h-full rounded-md glass-panel p-lg flex flex-col justify-between">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-label-md text-dark-on-surface" data-design-text-token="label-md">方案 C</span>
+            <span class="inline-flex items-center px-sm py-xs rounded-sm bg-dark-surface-container-high text-dark-on-surface-variant font-label text-label-sm" data-design-text-token="label-sm">机械百叶</span>
+          </div>
+
+          <div class="flex items-center justify-center py-md">
+            <svg width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="方案 C 大尺寸图标">
+              <rect x="4" y="4" width="112" height="112" rx="26" fill="#1A1C20" stroke="#424654" stroke-width="2"/>
+              <path d="M24 72L52 28H66L38 72H24Z" fill="#424654"/>
+              <path d="M44 82L72 38H86L58 82H44Z" fill="#8C90A0"/>
+              <path d="M64 92L92 48H102L74 92H64Z" fill="#B1C5FF"/>
+            </svg>
+          </div>
+
+          <div class="rounded bg-dark-surface-container p-md flex items-center justify-between border border-dark-outline-variant">
+            <div class="flex items-center gap-md">
+              <svg width="32" height="32" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="32px 预览">
+                <rect x="4" y="4" width="112" height="112" rx="26" fill="#1A1C20" stroke="#424654" stroke-width="3"/>
+                <path d="M24 72L52 28H66L38 72H24Z" fill="#424654"/>
+                <path d="M44 82L72 38H86L58 82H44Z" fill="#8C90A0"/>
+                <path d="M64 92L92 48H102L74 92H64Z" fill="#B1C5FF"/>
+              </svg>
+              <svg width="24" height="24" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="24px 预览">
+                <rect x="4" y="4" width="112" height="112" rx="26" fill="#1A1C20" stroke="#424654" stroke-width="4"/>
+                <path d="M24 72L52 28H66L38 72H24Z" fill="#424654"/>
+                <path d="M44 82L72 38H86L58 82H44Z" fill="#8C90A0"/>
+                <path d="M64 92L92 48H102L74 92H64Z" fill="#B1C5FF"/>
+              </svg>
+            </div>
+            <span class="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">32 / 24px</span>
+          </div>
+
+          <div class="pt-sm">
+            <h2 class="font-title text-title-md text-dark-on-surface" data-design-text-token="title-md">斜向阶梯 · 逐层清空</h2>
+            <p class="text-body-sm text-dark-on-surface-variant mt-xs text-pretty" data-design-text-token="body-sm">三组斜向金属栅格象征磁盘碎片逐层归整，24px 下细节略密。</p>
+          </div>
+        </article>
+
+        <!-- Option D -->
+        <article class="h-full rounded-md glass-panel p-lg flex flex-col justify-between">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-label-md text-dark-on-surface" data-design-text-token="label-md">方案 D</span>
+            <span class="inline-flex items-center px-sm py-xs rounded-sm bg-dark-surface-container-high text-dark-on-surface-variant font-label text-label-sm" data-design-text-token="label-sm">棱镜归零</span>
+          </div>
+
+          <div class="flex items-center justify-center py-md">
+            <svg width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="方案 D 大尺寸图标">
+              <rect x="4" y="4" width="112" height="112" rx="26" fill="#1A1C20" stroke="#424654" stroke-width="2"/>
+              <path d="M60 22L94 60L60 98L26 60L60 22Z" stroke="#E2E2E8" stroke-width="6" fill="none"/>
+              <path d="M60 40L78 60L60 80L42 60L60 40Z" fill="#578CFF"/>
+            </svg>
+          </div>
+
+          <div class="rounded bg-dark-surface-container p-md flex items-center justify-between border border-dark-outline-variant">
+            <div class="flex items-center gap-md">
+              <svg width="32" height="32" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="32px 预览">
+                <rect x="4" y="4" width="112" height="112" rx="26" fill="#1A1C20" stroke="#424654" stroke-width="3"/>
+                <path d="M60 22L94 60L60 98L26 60L60 22Z" stroke="#E2E2E8" stroke-width="8" fill="none"/>
+                <path d="M60 40L78 60L60 80L42 60L60 40Z" fill="#578CFF"/>
+              </svg>
+              <svg width="24" height="24" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="24px 预览">
+                <rect x="4" y="4" width="112" height="112" rx="26" fill="#1A1C20" stroke="#424654" stroke-width="4"/>
+                <path d="M60 22L94 60L60 98L26 60L60 22Z" stroke="#E2E2E8" stroke-width="10" fill="none"/>
+                <path d="M60 40L78 60L60 80L42 60L60 40Z" fill="#578CFF"/>
+              </svg>
+            </div>
+            <span class="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">32 / 24px</span>
+          </div>
+
+          <div class="pt-sm">
+            <h2 class="font-title text-title-md text-dark-on-surface" data-design-text-token="title-md">菱形基准 · 空间归零</h2>
+            <p class="text-body-sm text-dark-on-surface-variant mt-xs text-pretty" data-design-text-token="body-sm">对称菱形框定系统边界，中心冰钴蓝核体现纯粹精密感，但清理语义较隐晦。</p>
+          </div>
+        </article>
+      </div>
+
+      <!-- Footer Rationale -->
+      <footer class="rounded bg-dark-surface-container-low border border-dark-outline-variant px-lg py-md flex items-center justify-between">
+        <div class="flex items-center gap-md">
+          <span class="inline-block w-2 h-2 rounded-full bg-dark-primary"></span>
+          <span class="text-body-sm text-dark-on-surface" data-design-text-token="body-sm"><strong>设计结论：</strong>后续所有主界面（W1–W5）统一采用「方案 A · 棱镜折面 S 字标」，兼顾 macOS Dock 与 Windows 任务栏 24px 锐利识别。</span>
+        </div>
+        <span class="font-mono text-mono-sm text-dark-on-surface-variant" data-design-text-token="mono-sm">SVG Vector · No Raster</span>
+      </footer>
+    </section>
+  </main>
+</body>
+</html>

@@ -21,19 +21,22 @@ const emit = defineEmits<{
   <DialogSheet
     :open="open"
     :title="kind === 'trash' ? t('deep.confirm.trashTitle') : t('deep.confirm.permanentTitle')"
-    max-width="430px"
+    max-width="440px"
+    danger
     @close="emit('cancel')"
   >
-    <div class="callout callout-danger">
-      <Icon name="warn" :size="15" style="flex-shrink: 0; margin-top: 1px" />
-      <span>
-        {{
-          kind === "trash"
-            ? t("deep.confirm.trashBody", { count, size: formatBytes(bytes) })
-            : t("deep.confirm.permanentBody", { count, size: formatBytes(bytes) })
-        }}
-      </span>
-    </div>
+    <template #header-icon>
+      <Icon name="warn" :size="17" style="color: var(--danger); flex-shrink: 0" />
+    </template>
+
+    <p style="margin: 0; font-size: 13px; line-height: 1.55; color: var(--text-primary)">
+      {{
+        kind === "trash"
+          ? t("deep.confirm.trashBody", { count, size: formatBytes(bytes) })
+          : t("deep.confirm.permanentBody", { count, size: formatBytes(bytes) })
+      }}
+    </p>
+
     <template #footer>
       <button type="button" class="btn" @click="emit('cancel')">
         {{ t("app.cancel") }}

@@ -17,9 +17,9 @@ const settingsStore = useSettingsStore();
 const sweep = useSweepStore();
 
 const appearanceOptions = computed(() => [
-  { value: "system" as Appearance, label: t("settings.appearanceSystem") },
-  { value: "light" as Appearance, label: t("settings.appearanceLight") },
   { value: "dark" as Appearance, label: t("settings.appearanceDark") },
+  { value: "light" as Appearance, label: t("settings.appearanceLight") },
+  { value: "system" as Appearance, label: t("settings.appearanceSystem") },
 ]);
 
 const languageOptions = computed(() => [
@@ -74,14 +74,20 @@ async function resetAll(): Promise<void> {
 </script>
 
 <template>
-  <DialogSheet :open="open" :title="t('settings.title')" max-width="580px" @close="emit('close')">
+  <DialogSheet :open="open" :title="t('settings.title')" max-width="620px" @close="emit('close')">
+    <template #header-extra>
+      <span style="font-size: 11.5px; color: var(--text-secondary)">
+        {{ t("settings.localOnlyBadge") }}
+      </span>
+    </template>
+
     <!-- General -->
     <div>
       <div class="group-title">{{ t("settings.sectionGeneral") }}</div>
       <div class="group-card">
         <div class="group-row">
           <div class="group-meta"><strong>{{ t("settings.appearance") }}</strong></div>
-          <div style="width: 240px">
+          <div style="flex-shrink: 0">
             <Segmented
               :model-value="settingsStore.settings.appearance"
               :options="appearanceOptions"
@@ -91,7 +97,7 @@ async function resetAll(): Promise<void> {
         </div>
         <div class="group-row">
           <div class="group-meta"><strong>{{ t("settings.language") }}</strong></div>
-          <div style="width: 240px">
+          <div style="flex-shrink: 0">
             <Segmented
               :model-value="settingsStore.settings.language"
               :options="languageOptions"
@@ -108,7 +114,7 @@ async function resetAll(): Promise<void> {
       <div class="group-card">
         <div class="group-row">
           <div class="group-meta"><strong>{{ t("settings.deleteStrategy") }}</strong></div>
-          <div style="width: 220px">
+          <div style="flex-shrink: 0">
             <Segmented
               :model-value="settingsStore.settings.defaultDeleteStrategy"
               :options="strategyOptions"
@@ -118,7 +124,7 @@ async function resetAll(): Promise<void> {
         </div>
         <div class="group-row">
           <div class="group-meta"><strong>{{ t("settings.keepStrategy") }}</strong></div>
-          <div style="width: 260px">
+          <div style="flex-shrink: 0">
             <Segmented
               :model-value="settingsStore.settings.defaultKeepStrategy"
               :options="keepOptions"
@@ -174,7 +180,13 @@ async function resetAll(): Promise<void> {
           <div v-for="dir in settingsStore.settings[key]" :key="dir" class="root-chip">
             <Icon name="folder" :size="12" style="color: var(--text-muted); flex-shrink: 0" />
             <span class="mono truncate" style="flex: 1">{{ dir }}</span>
-            <button type="button" class="link-btn subtle" style="padding: 2px" @click="removeDir(key, dir)">
+            <button
+              type="button"
+              class="link-btn subtle"
+              style="padding: 2px"
+              :aria-label="t('app.delete')"
+              @click="removeDir(key, dir)"
+            >
               <Icon name="x" :size="12" />
             </button>
           </div>
@@ -201,9 +213,15 @@ async function resetAll(): Promise<void> {
             {{ t("settings.whitelistEmpty") }}
           </div>
           <div v-for="dir in settingsStore.settings.whitelist" :key="dir" class="root-chip">
-            <Icon name="shield" :size="12" style="color: var(--success); flex-shrink: 0" />
+            <Icon name="shield" :size="12" style="color: var(--secondary-text); flex-shrink: 0" />
             <span class="mono truncate" style="flex: 1">{{ dir }}</span>
-            <button type="button" class="link-btn subtle" style="padding: 2px" @click="removeWhite(dir)">
+            <button
+              type="button"
+              class="link-btn subtle"
+              style="padding: 2px"
+              :aria-label="t('app.delete')"
+              @click="removeWhite(dir)"
+            >
               <Icon name="x" :size="12" />
             </button>
           </div>

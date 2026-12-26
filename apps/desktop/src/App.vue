@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import type { Appearance, Mode } from "@sweep/contracts";
-import markUrl from "./assets/mark.png";
+import BrandMark from "./components/BrandMark.vue";
 import Icon, { type IconName } from "./components/Icon.vue";
 import ConfirmPermanentModal from "./components/ConfirmPermanentModal.vue";
 import QuickWorkbench from "./features/quick/QuickWorkbench.vue";
@@ -31,7 +31,7 @@ const themeIcon = computed<IconName>(() => {
 });
 
 function cycleTheme(): void {
-  const order: Appearance[] = ["system", "light", "dark"];
+  const order: Appearance[] = ["dark", "light", "system"];
   const idx = order.indexOf(settingsStore.settings.appearance);
   const next = order[(idx + 1) % order.length];
   void settingsStore.update({ appearance: next });
@@ -67,18 +67,27 @@ useShortcuts({
 onMounted(async () => {
   await settingsStore.init();
   sweep.hydrateFromSettings();
+  await sweep.refreshHistory();
 });
 </script>
 
 <template>
   <div class="shell">
+    <!-- Layered Optical Atmospheric Light Field -->
+    <div aria-hidden="true" class="ambient-layer">
+      <div class="ambient-grid" />
+      <div class="ambient-orb-primary" />
+      <div class="ambient-orb-secondary" />
+      <div class="ambient-orb-center" />
+    </div>
+
     <header class="topbar">
       <div class="brand">
-        <img :src="markUrl" alt="Sweep" class="brand-mark" />
+        <BrandMark :size="21" />
         <strong>{{ t("app.name") }}</strong>
-        <span class="badge badge-success">
-          <span class="badge-dot" />
-          {{ t("app.localBadge") }}
+        <span class="offline-dot-label">
+          <span class="offline-dot" role="status" :aria-label="t('app.localBadge')" />
+          <span>{{ t("app.localBadge") }}</span>
         </span>
       </div>
 
@@ -93,8 +102,7 @@ onMounted(async () => {
             :disabled="sweep.scanning || sweep.cleaning"
             @click="setMode('quick')"
           >
-            <Icon name="zap" :size="13" />
-            <span>{{ t("app.modeQuick") }}</span>
+            {{ t("app.modeQuick") }}
           </button>
           <button
             type="button"
@@ -105,8 +113,7 @@ onMounted(async () => {
             :disabled="sweep.scanning || sweep.cleaning"
             @click="setMode('deep')"
           >
-            <Icon name="layers" :size="13" />
-            <span>{{ t("app.modeDeep") }}</span>
+            {{ t("app.modeDeep") }}
           </button>
         </div>
       </div>
@@ -114,39 +121,39 @@ onMounted(async () => {
       <div class="topbar-actions">
         <button
           type="button"
-          class="btn btn-ghost btn-icon"
+          class="btn btn-icon"
           :title="t('app.themeCycle')"
           :aria-label="t('app.themeCycle')"
           @click="cycleTheme"
         >
-          <Icon :name="themeIcon" :size="16" />
+          <Icon :name="themeIcon" :size="15" />
         </button>
         <button
           type="button"
-          class="btn btn-ghost btn-icon"
+          class="btn btn-icon"
           :title="t('app.history')"
           :aria-label="t('app.history')"
           @click="showHistory = true"
         >
-          <Icon name="history" :size="16" />
+          <Icon name="history" :size="15" />
         </button>
         <button
           type="button"
-          class="btn btn-ghost btn-icon"
+          class="btn btn-icon"
           :title="t('app.settings')"
           :aria-label="t('app.settings')"
           @click="showSettings = true"
         >
-          <Icon name="settings" :size="16" />
+          <Icon name="settings" :size="15" />
         </button>
         <button
           type="button"
-          class="btn btn-ghost btn-icon"
+          class="btn btn-icon"
           :title="t('app.about')"
           :aria-label="t('app.about')"
           @click="showAbout = true"
         >
-          <Icon name="info" :size="16" />
+          <Icon name="info" :size="15" />
         </button>
       </div>
     </header>

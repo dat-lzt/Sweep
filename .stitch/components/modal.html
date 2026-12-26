@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Modal — Sweep 设计系统</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="p-8 max-w-5xl mx-auto bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body">
+
+  <header class="mb-12 border-b border-light-outline-variant dark:border-dark-outline-variant pb-lg">
+    <h1 class="font-headline text-headline-lg mb-2" data-design-text-token="headline-lg">Modal 弹窗</h1>
+    <p class="text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">
+      用于设置、清理历史、关于 Sweep 与永久删除二次确认。
+    </p>
+  </header>
+
+  <section class="mb-12">
+    <h2 class="font-headline text-headline-md mb-2" data-design-text-token="headline-md">standard &amp; alert</h2>
+    <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mb-6" data-design-text-token="body-sm">
+      standard 用于设置与历史面板；alert 用于永久删除二次确认。
+    </p>
+    <div class="flex flex-wrap items-center gap-4">
+      <!-- COMPONENT: modal-standard -->
+      <dialog
+        data-component-id="modal-standard"
+        data-component-type="modal"
+        data-component-variant="standard"
+        aria-labelledby="modal-standard-01-title"
+        aria-describedby="modal-standard-01-desc modal-standard-01-body"
+        class="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant p-0 max-w-md w-full"
+      >
+        <header class="flex items-center justify-between px-xl py-lg border-b border-light-outline-variant dark:border-dark-outline-variant">
+          <div>
+            <h2 id="modal-standard-01-title" class="font-title text-title-lg" data-design-text-token="title-lg">设置</h2>
+            <p id="modal-standard-01-desc" class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">全部配置仅保存在本地</p>
+          </div>
+          <button type="button" aria-label="关闭弹窗" class="w-8 h-8 inline-flex items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+          </button>
+        </header>
+
+        <div id="modal-standard-01-body" class="px-xl py-lg">
+          <p class="font-body text-body-md" data-design-text-token="body-md">配置扫描目录、白名单与默认删除方式。</p>
+        </div>
+
+        <footer class="flex items-center justify-end gap-sm px-xl py-md border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container">
+          <button type="button" class="px-lg py-sm rounded bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface">
+            <span data-design-text-token="label-lg">取消</span>
+          </button>
+          <button type="button" class="px-lg py-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary">
+            <span data-design-text-token="label-lg">保存更改</span>
+          </button>
+        </footer>
+      </dialog>
+
+      <!-- COMPONENT: modal-alert -->
+      <dialog
+        role="alertdialog"
+        data-component-id="modal-alert"
+        data-component-type="modal"
+        data-component-variant="alert"
+        aria-labelledby="modal-alert-01-title"
+        aria-describedby="modal-alert-01-body"
+        class="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant p-0 max-w-sm w-full"
+      >
+        <header class="px-xl pt-xl pb-sm">
+          <h2 id="modal-alert-01-title" class="font-title text-title-lg text-light-error dark:text-dark-error" data-design-text-token="title-lg">确认永久删除？</h2>
+        </header>
+
+        <div id="modal-alert-01-body" class="px-xl pb-lg">
+          <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">此操作将绕过废纸篓直接抹除已选文件，无法恢复。</p>
+        </div>
+
+        <footer class="flex items-center justify-end gap-sm px-xl py-md border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container">
+          <button type="button" class="px-lg py-sm rounded bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface">
+            <span data-design-text-token="label-lg">取消</span>
+          </button>
+          <button type="button" class="px-lg py-sm rounded bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error">
+            <span data-design-text-token="label-lg">确认永久删除</span>
+          </button>
+        </footer>
+      </dialog>
+    </div>
+  </section>
+
+</body>
+</html>

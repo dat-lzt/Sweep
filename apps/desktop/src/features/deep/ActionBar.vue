@@ -7,37 +7,31 @@ import { t } from "../../i18n";
 
 const sweep = useSweepStore();
 
-const moduleBytes = computed(() => sweep.moduleStats[sweep.activeModule].bytes);
-const selectedPercent = computed(() => {
-  if (moduleBytes.value <= 0) return 0;
-  return Math.min(100, (sweep.selectedBytes / moduleBytes.value) * 100);
-});
 const isDanger = computed(
   () => sweep.deleteStrategy === "permanent" || sweep.activeModule === "trash",
+);
+
+const modeText = computed(() =>
+  isDanger.value
+    ? t("deep.rail.strategyPermanentShort")
+    : t("deep.rail.strategyTrashShort"),
 );
 </script>
 
 <template>
-  <footer class="actionbar">
+  <footer class="glass-footer actionbar">
     <div class="actionbar-left">
-      <div class="selection-meter">
-        <span class="mono-num" style="font-size: 12px; font-weight: 600">
-          {{
-            t("deep.table.selectedSummary", {
-              selected: sweep.selectedCount,
-              selectedSize: formatBytes(sweep.selectedBytes),
-            })
-          }}
-        </span>
-        <div class="progress-track" style="height: 3px">
-          <div
-            class="progress-fill"
-            :class="{ danger: isDanger }"
-            :style="{ width: `${selectedPercent}%` }"
-          />
-        </div>
-      </div>
-
+      <span class="actionbar-summary">
+        {{
+          t("deep.table.selectedFull", {
+            selected: sweep.selectedCount,
+            selectedSize: formatBytes(sweep.selectedBytes),
+          })
+        }}
+      </span>
+      <span class="actionbar-mode">
+        {{ t("deep.table.modePrefix", { mode: modeText }) }}
+      </span>
       <span
         v-if="sweep.cleaning && sweep.cleanProgress"
         class="badge badge-accent mono-num"
@@ -54,7 +48,7 @@ const isDanger = computed(
         :disabled="sweep.scanning || sweep.cleaning"
         @click="sweep.exportCurrentReport()"
       >
-        <Icon name="download" :size="14" />
+        <Icon name="export" :size="14" />
         <span>{{ t("deep.actions.exportReport") }}</span>
       </button>
       <button
@@ -63,7 +57,6 @@ const isDanger = computed(
         :disabled="sweep.scanning || sweep.cleaning"
         @click="sweep.startDeepScan([sweep.activeModule])"
       >
-        <Icon name="refresh" :size="14" />
         <span>{{ t("deep.actions.rescan") }}</span>
       </button>
       <button
@@ -79,10 +72,10 @@ const isDanger = computed(
         type="button"
         class="btn"
         :class="isDanger ? 'btn-danger' : 'btn-primary'"
+        style="padding: 0 20px"
         :disabled="sweep.scanning || sweep.selectedCount === 0"
         @click="sweep.requestDeepClean()"
       >
-        <Icon :name="isDanger ? 'warn' : 'spark'" :size="14" />
         <span>{{ t("deep.actions.cleanSelected", { count: sweep.selectedCount }) }}</span>
       </button>
     </div>

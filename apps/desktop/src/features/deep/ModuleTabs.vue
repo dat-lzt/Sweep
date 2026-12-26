@@ -8,50 +8,40 @@ import { t } from "../../i18n";
 
 const sweep = useSweepStore();
 
-const groups: Array<{ titleKey: string; modules: Array<{ id: ModuleId; icon: IconName }> }> = [
-  {
-    titleKey: "deep.groups.clean",
-    modules: [
-      { id: "junk", icon: "spark" },
-      { id: "trash", icon: "trash" },
-    ],
-  },
-  {
-    titleKey: "deep.groups.optimize",
-    modules: [
-      { id: "dev", icon: "code" },
-      { id: "uninstall", icon: "box" },
-    ],
-  },
-  {
-    titleKey: "deep.groups.analyze",
-    modules: [
-      { id: "large", icon: "drive" },
-      { id: "duplicates", icon: "copy" },
-      { id: "hygiene", icon: "link" },
-    ],
-  },
+const modules: Array<{ id: ModuleId; icon: IconName }> = [
+  { id: "junk", icon: "spark" },
+  { id: "trash", icon: "trash" },
+  { id: "dev", icon: "terminal" },
+  { id: "uninstall", icon: "uninstall" },
+  { id: "large", icon: "archive" },
+  { id: "duplicates", icon: "copy" },
+  { id: "hygiene", icon: "hygiene" },
 ];
 
-const maxBytes = computed(() => {
-  let max = 0;
-  for (const mod of ALL_MODULES) {
-    max = Math.max(max, sweep.moduleStats[mod].bytes);
-  }
-  return max;
-});
+const totalReviewBytes = computed(() =>
+  ALL_MODULES.reduce((acc, m) => acc + sweep.moduleStats[m].bytes, 0),
+);
 
 function select(mod: ModuleId): void {
   sweep.activeModule = mod;
+}
+
+function statLabel(mod: ModuleId): string {
+  const s = sweep.moduleStats[mod];
+  if (mod === "hygiene") {
+    return s.count > 0 ? t("deep.sidebar.itemsUnit", { count: s.count }) : sweep.scannedModules.has(mod) ? "0" : "—";
+  }
+  if (s.bytes > 0) return formatBytes(s.bytes);
+  if (s.count > 0) return t("deep.sidebar.itemsUnit", { count: s.count });
+  return sweep.scannedModules.has(mod) ? "0" : "—";
 }
 </script>
 
 <template>
   <aside class="sidebar" role="tablist" aria-orientation="vertical">
-    <div v-for="group in groups" :key="group.titleKey" class="sidebar-group">
-      <div class="sidebar-heading">{{ t(group.titleKey) }}</div>
+    <nav class="sidebar-nav" :aria-label="t('app.modeDeep')">
       <button
-        v-for="mod in group.modules"
+        v-for="mod in modules"
         :key="mod.id"
         type="button"
         role="tab"
@@ -60,47 +50,41 @@ function select(mod: ModuleId): void {
         :class="{ active: sweep.activeModule === mod.id }"
         @click="select(mod.id)"
       >
-        <div class="nav-item-main">
-          <div class="nav-left">
-            <span class="nav-icon">
-              <Icon :name="mod.icon" :size="13" />
-            </span>
-            <span class="nav-label truncate">{{ t(`deep.modules.${mod.id}`) }}</span>
-          </div>
-          <span v-if="sweep.moduleStats[mod.id].count > 0" class="nav-badge">
-            {{ formatBytes(sweep.moduleStats[mod.id].bytes) }}
+        <span class="nav-left">
+          <span class="nav-icon-inline">
+            <Icon :name="mod.icon" :size="15" />
           </span>
-          <span v-else-if="sweep.scannedModules.has(mod.id)" class="nav-badge">0</span>
-        </div>
-        <div v-if="sweep.moduleStats[mod.id].bytes > 0 && maxBytes > 0" class="nav-mini-bar">
-          <div
-            class="nav-mini-fill"
-            :style="{ width: `${Math.max(4, (sweep.moduleStats[mod.id].bytes / maxBytes) * 100)}%` }"
-          />
-        </div>
+          <span class="nav-label truncate">{{ t(`deep.modules.${mod.id}`) }}</span>
+        </span>
+        <span class="nav-metric">{{ statLabel(mod.id) }}</span>
       </button>
-    </div>
+    </nav>
 
-    <div class="sidebar-footer">
+    <div class="sidebar-summary-card">
+      <div>
+        <div class="sidebar-summary-label">{{ t("deep.sidebar.totalLabel") }}</div>
+        <div class="sidebar-summary-value">{{ formatBytes(totalReviewBytes) }}</div>
+      </div>
+
       <button
         v-if="sweep.scanning"
         type="button"
-        class="btn"
+        class="btn btn-sm"
         style="width: 100%"
         @click="sweep.cancelActiveScan()"
       >
-        <Icon name="spinner" :size="14" />
+        <Icon name="spinner" :size="13" />
         <span>{{ t("deep.actions.cancelScan") }}</span>
       </button>
       <button
         v-else
         type="button"
-        class="btn btn-primary"
+        class="btn btn-primary btn-sm"
         style="width: 100%"
         :disabled="sweep.cleaning"
         @click="sweep.startDeepScan([...ALL_MODULES])"
       >
-        <Icon name="search" :size="14" />
+        <Icon name="search" :size="13" />
         <span>{{ t("deep.actions.scanAll") }}</span>
       </button>
     </div>

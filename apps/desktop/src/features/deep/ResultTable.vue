@@ -1,40 +1,62 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { ModuleId, ScanItem } from "@sweep/contracts";
+import type { KeepStrategy, ModuleId, RiskLevel, ScanItem } from "@sweep/contracts";
 import EmptyState from "../../components/EmptyState.vue";
 import Icon, { type IconName } from "../../components/Icon.vue";
 import ProgressBar from "../../components/ProgressBar.vue";
 import { useSweepStore } from "../../stores/sweep";
-import { formatBytes, formatDate, shortenPath } from "../../lib/format";
+import { formatBytes, shortenPath } from "../../lib/format";
 import { formatError } from "../../lib/errors";
 import * as api from "../../lib/api";
 import { t } from "../../i18n";
+
+const emit = defineEmits<{ (e: "open-filters"): void }>();
 
 const sweep = useSweepStore();
 
 const moduleIconMap: Record<ModuleId, IconName> = {
   junk: "spark",
   trash: "trash",
-  dev: "code",
-  uninstall: "box",
-  large: "drive",
+  dev: "terminal",
+  uninstall: "uninstall",
+  large: "archive",
   duplicates: "copy",
-  hygiene: "link",
+  hygiene: "hygiene",
 };
 
 const activeIcon = computed<IconName>(() => moduleIconMap[sweep.activeModule]);
 
-const totalFilteredBytes = computed(() =>
-  sweep.filteredItems.reduce((a, b) => a + b.sizeBytes, 0),
-);
+const riskFilters: Array<{ value: "all" | RiskLevel; labelKey: string; activeCls: string }> = [
+  { value: "all", labelKey: "deep.risk.all", activeCls: "active-all" },
+  { value: "safe", labelKey: "deep.risk.safe", activeCls: "active-safe" },
+  { value: "caution", labelKey: "deep.risk.caution", activeCls: "active-caution" },
+  { value: "advanced", labelKey: "deep.risk.advanced", activeCls: "active-advanced" },
+];
+
+const keepOptions = computed<Array<{ value: KeepStrategy; label: string }>>(() => [
+  { value: "oldest", label: t("deep.rail.keepOldest") },
+  { value: "newest", label: t("deep.rail.keepNewest") },
+  { value: "shallowest", label: t("deep.rail.keepShallowest") },
+]);
 
 const maxItemBytes = computed(() =>
   sweep.filteredItems.reduce((max, item) => Math.max(max, item.sizeBytes), 0),
 );
 
+const allVisibleSelected = computed(() => {
+  if (!sweep.filteredItems.length) return false;
+  const selectable = sweep.filteredItems.filter((item) => !isKeepDisabled(item));
+  if (!selectable.length) return false;
+  return selectable.every((item) => item.selected);
+});
+
+const hasActiveDrawerFilters = computed(
+  () => sweep.filters.minSizeMb > 0 || sweep.filters.minIdleDays > 0,
+);
+
 function riskBadgeClass(risk: ScanItem["risk"]): string {
   if (risk === "safe") return "badge-success";
-  if (risk === "caution") return "badge-warning";
+  if (risk === "caution") return "badge-caution";
   return "badge-danger";
 }
 
@@ -56,41 +78,22 @@ function isKeepDisabled(item: ScanItem): boolean {
   const peers = sweep.itemsByModule.duplicates.filter((p) => p.groupId === item.groupId);
   return !peers.some((p) => p.id !== item.id && !p.selected);
 }
+
+function toggleSelectAll(): void {
+  if (allVisibleSelected.value) {
+    sweep.deselectAllVisible();
+  } else {
+    sweep.selectAllVisible();
+  }
+}
 </script>
 
 <template>
-  <!-- Module Hero Header -->
-  <header class="module-header">
-    <div class="module-header-left">
-      <div class="module-hero-icon">
-        <Icon :name="activeIcon" :size="18" />
-      </div>
-      <div style="min-width: 0">
-        <h2>{{ t(`deep.modules.${sweep.activeModule}`) }}</h2>
-        <p class="truncate">{{ t(`deep.moduleDesc.${sweep.activeModule}`) }}</p>
-      </div>
-    </div>
-
-    <button
-      v-if="
-        !sweep.scanning &&
-        (sweep.scannedModules.has(sweep.activeModule) || sweep.currentModuleItems.length > 0)
-      "
-      type="button"
-      class="btn"
-      :disabled="sweep.cleaning"
-      @click="sweep.startDeepScan([sweep.activeModule])"
-    >
-      <Icon name="refresh" :size="13" />
-      <span>{{ t("deep.actions.scanModule") }}</span>
-    </button>
-  </header>
-
-  <!-- Main Table Card -->
-  <div class="table-card">
-    <div class="table-toolbar">
+  <!-- W4 Single-Row Inline Toolbar -->
+  <div class="deep-toolbar">
+    <div class="deep-toolbar-left">
       <div class="search-wrap">
-        <span class="search-icon"><Icon name="search" :size="13" /></span>
+        <span class="search-icon"><Icon name="search" :size="14" /></span>
         <input
           v-model="sweep.filters.keyword"
           type="search"
@@ -99,173 +102,231 @@ function isKeepDisabled(item: ScanItem): boolean {
         />
       </div>
 
-      <div class="toolbar-right">
-        <span class="mono-num" style="font-size: 11.5px; color: var(--text-secondary)">
-          {{
-            t("deep.table.summary", {
-              count: sweep.filteredItems.length,
-              size: formatBytes(totalFilteredBytes),
-            })
-          }}
-        </span>
+      <div class="chip-group" role="group" :aria-label="t('deep.rail.riskLabel')">
         <button
+          v-for="rf in riskFilters"
+          :key="rf.value"
           type="button"
-          class="link-btn subtle"
-          :disabled="!sweep.filteredItems.length"
-          @click="sweep.selectAllVisible()"
+          class="filter-chip"
+          :class="sweep.filters.risk === rf.value ? rf.activeCls : ''"
+          @click="sweep.filters.risk = rf.value"
         >
-          {{ t("deep.actions.selectAll") }}
-        </button>
-        <button
-          type="button"
-          class="link-btn subtle"
-          :disabled="!sweep.selectedCount"
-          @click="sweep.deselectAllVisible()"
-        >
-          {{ t("deep.actions.deselectAll") }}
+          {{ t(rf.labelKey) }}
         </button>
       </div>
     </div>
 
-    <div
-      v-if="sweep.scanning && sweep.quickProgress?.module === sweep.activeModule"
-      style="padding: 9px 12px; border-bottom: 1px solid var(--border)"
-    >
-      <ProgressBar indeterminate />
-      <div class="mono truncate" style="font-size: 11px; color: var(--text-muted); margin-top: 5px">
-        {{ sweep.quickProgress?.currentPath }}
+    <div class="deep-toolbar-right">
+      <div
+        v-if="sweep.activeModule !== 'trash'"
+        class="seg"
+        role="group"
+        :aria-label="t('deep.rail.strategyTitle')"
+      >
+        <button
+          type="button"
+          class="seg-btn"
+          :class="{ active: sweep.deleteStrategy === 'trash' }"
+          :disabled="sweep.cleaning"
+          @click="sweep.deleteStrategy = 'trash'"
+        >
+          {{ t("deep.rail.strategyTrashShort") }}
+        </button>
+        <button
+          type="button"
+          class="seg-btn"
+          :class="{ 'active-danger': sweep.deleteStrategy === 'permanent' }"
+          :disabled="sweep.cleaning"
+          @click="sweep.deleteStrategy = 'permanent'"
+        >
+          {{ t("deep.rail.strategyPermanentShort") }}
+        </button>
       </div>
-    </div>
+      <span
+        v-if="sweep.deleteStrategy === 'permanent' || sweep.activeModule === 'trash'"
+        class="badge badge-danger"
+      >
+        {{ t("deep.rail.confirmBadge") }}
+      </span>
 
-    <EmptyState
-      v-if="!sweep.scannedModules.has(sweep.activeModule) && !sweep.currentModuleItems.length"
-      :title="t('deep.table.emptyTitle')"
-      :description="t('deep.table.emptyDesc')"
-      :icon="activeIcon"
-    >
       <button
         type="button"
-        class="btn btn-primary btn-pill"
-        style="margin-top: 6px"
-        :disabled="sweep.scanning || sweep.cleaning"
-        @click="sweep.startDeepScan([sweep.activeModule])"
+        class="btn btn-sm"
+        :class="{ 'btn-primary': hasActiveDrawerFilters }"
+        :title="t('deep.actions.filters')"
+        @click="emit('open-filters')"
       >
-        <Icon name="search" :size="14" />
-        <span>{{ t("deep.actions.scanModule") }}</span>
+        <Icon name="sliders" :size="13" />
+        <span>{{ t("deep.actions.filters") }}</span>
       </button>
-    </EmptyState>
+    </div>
+  </div>
 
-    <EmptyState
-      v-else-if="!sweep.filteredItems.length"
-      :title="t('deep.table.noMatchTitle')"
-      :description="t('deep.table.noMatchDesc')"
-      icon="shield"
-    />
+  <!-- Contextual Safety / Duplicate Strategy Strip -->
+  <div v-if="sweep.activeModule === 'duplicates'" class="context-strip">
+    <div class="context-strip-controls">
+      <span style="color: var(--text-secondary)">{{ t("deep.rail.keepStrategyLabel") }}</span>
+      <div class="chip-group">
+        <button
+          v-for="opt in keepOptions"
+          :key="opt.value"
+          type="button"
+          class="filter-chip"
+          :class="{ 'active-all': sweep.filters.keepStrategy === opt.value }"
+          @click="sweep.applyKeepStrategy(opt.value)"
+        >
+          {{ opt.label }}
+        </button>
+      </div>
+    </div>
+    <span class="context-strip-note">{{ t("deep.rail.dupNotice") }}</span>
+  </div>
+  <div v-else-if="sweep.activeModule === 'trash'" class="context-strip" style="color: var(--danger)">
+    <span>{{ t("deep.rail.trashNotice") }}</span>
+  </div>
+  <div v-else-if="sweep.activeModule === 'uninstall'" class="context-strip" style="color: var(--tertiary)">
+    <span>{{ t("deep.rail.uninstallNotice") }}</span>
+  </div>
 
-    <div v-else class="table-scroll">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th class="col-check"></th>
-            <th>{{ t("deep.table.item") }}</th>
-            <th class="col-risk">{{ t("deep.table.risk") }}</th>
-            <th class="col-mtime">{{ t("deep.table.modified") }}</th>
-            <th class="col-size">{{ t("deep.table.size") }}</th>
-            <th class="col-actions">{{ t("deep.table.actions") }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="item in sweep.filteredItems"
-            :key="item.id"
-            :class="{
-              'selected-row': item.selected && !item.isKeepCandidate,
-              'keep-row': item.isKeepCandidate,
-            }"
-          >
-            <td class="col-check">
-              <input
-                type="checkbox"
-                class="check-box"
-                :checked="item.selected"
-                :disabled="isKeepDisabled(item) || sweep.cleaning"
-                @change="sweep.toggleItem(item.id)"
-              />
-            </td>
-            <td>
-              <div style="display: flex; align-items: center; gap: 6px; min-width: 0">
-                <span class="item-title truncate">{{ item.name }}</span>
-                <span v-if="item.isKeepCandidate" class="badge badge-success">
-                  {{ t("deep.table.keepBadge") }}
-                </span>
-                <span v-if="item.confidence === 'exact'" class="badge badge-info">
-                  {{ t("deep.table.exactBadge") }}
-                </span>
-                <span v-else-if="item.confidence === 'fuzzy'" class="badge badge-warning">
-                  {{ t("deep.table.fuzzyBadge") }}
-                </span>
-              </div>
-              <div class="item-sub mono truncate" :title="item.path">
-                {{ shortenPath(item.path, 60) }}
-              </div>
-              <div class="item-sub truncate" style="color: var(--text-secondary)">
-                {{ t(item.descriptionKey) }}
-                <template v-if="item.idleDays && item.idleDays > 0">
-                  · {{ t("deep.table.idleDays", { days: item.idleDays }) }}
-                </template>
-              </div>
-            </td>
-            <td class="col-risk">
-              <span class="badge" :class="riskBadgeClass(item.risk)">
-                <span class="badge-dot" />
-                {{ t(`deep.risk.${item.risk}`) }}
-              </span>
-            </td>
-            <td class="col-mtime mono-num" style="font-size: 11px; color: var(--text-secondary)">
-              {{ formatDate(item.modifiedMs) }}
-            </td>
-            <td class="col-size">
-              <div class="size-cell">
-                <span class="mono-num" style="font-size: 12px; font-weight: 600">
-                  {{ formatBytes(item.sizeBytes) }}
-                </span>
-                <div v-if="item.sizeBytes > 0" class="size-bar">
-                  <div
-                    class="size-bar-fill"
-                    :class="item.risk"
-                    :style="{ width: `${sizeRatio(item.sizeBytes)}%` }"
-                  />
+  <!-- Inline Scan Progress -->
+  <div
+    v-if="sweep.scanning && sweep.quickProgress?.module === sweep.activeModule"
+    style="padding: 9px 16px; border-bottom: 1px solid var(--border); flex-shrink: 0"
+  >
+    <ProgressBar indeterminate />
+    <div class="mono truncate" style="font-size: 11px; color: var(--text-muted); margin-top: 5px">
+      {{ sweep.quickProgress?.currentPath }}
+    </div>
+  </div>
+
+  <!-- Main Glass Data Table -->
+  <div class="table-stage">
+    <div class="glass-panel table-card">
+      <EmptyState
+        v-if="!sweep.scannedModules.has(sweep.activeModule) && !sweep.currentModuleItems.length"
+        :title="t('deep.table.emptyTitle')"
+        :description="t('deep.table.emptyDesc')"
+        :icon="activeIcon"
+      >
+        <button
+          type="button"
+          class="btn btn-primary"
+          style="margin-top: 6px"
+          :disabled="sweep.scanning || sweep.cleaning"
+          @click="sweep.startDeepScan([sweep.activeModule])"
+        >
+          <Icon name="search" :size="14" />
+          <span>{{ t("deep.actions.scanModule") }}</span>
+        </button>
+      </EmptyState>
+
+      <EmptyState
+        v-else-if="!sweep.filteredItems.length"
+        :title="t('deep.table.noMatchTitle')"
+        :description="t('deep.table.noMatchDesc')"
+        icon="shield"
+      />
+
+      <div v-else class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th scope="col" class="col-check">
+                <input
+                  type="checkbox"
+                  class="check-box"
+                  :checked="allVisibleSelected"
+                  :disabled="!sweep.filteredItems.length || sweep.cleaning"
+                  :aria-label="t('deep.actions.selectAll')"
+                  @change="toggleSelectAll"
+                />
+              </th>
+              <th scope="col">{{ t("deep.table.item") }}</th>
+              <th scope="col" class="col-risk">{{ t("deep.table.riskAndAttr") }}</th>
+              <th scope="col" class="col-size">{{ t("deep.table.size") }}</th>
+              <th scope="col" class="col-actions">{{ t("deep.table.actions") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="item in sweep.filteredItems"
+              :key="item.id"
+              :class="{
+                'selected-row': item.selected && !item.isKeepCandidate,
+                'keep-row': item.isKeepCandidate,
+              }"
+            >
+              <td class="col-check">
+                <input
+                  type="checkbox"
+                  class="check-box"
+                  :checked="item.selected"
+                  :disabled="isKeepDisabled(item) || sweep.cleaning"
+                  :aria-label="item.name"
+                  @change="sweep.toggleItem(item.id)"
+                />
+              </td>
+              <td>
+                <div class="item-title truncate">{{ item.name }}</div>
+                <div class="item-path truncate" :title="item.path">
+                  {{ shortenPath(item.path, 68) }}
                 </div>
-              </div>
-            </td>
-            <td class="col-actions">
-              <div class="row-actions">
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-icon"
-                  style="width: 26px; height: 26px"
-                  :title="t('deep.actions.reveal')"
-                  :aria-label="t('deep.actions.reveal')"
-                  @click="reveal(item)"
-                >
-                  <Icon name="eye" :size="13" />
-                </button>
-                <button
-                  v-if="item.module !== 'trash'"
-                  type="button"
-                  class="btn btn-ghost btn-icon"
-                  style="width: 26px; height: 26px"
-                  :title="t('deep.actions.whitelist')"
-                  :aria-label="t('deep.actions.whitelist')"
-                  @click="sweep.whitelistAndRemove(item)"
-                >
-                  <Icon name="ban" :size="13" />
-                </button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+              </td>
+              <td class="col-risk">
+                <div style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap">
+                  <span v-if="item.isKeepCandidate" class="badge badge-caution">
+                    {{ t("deep.table.keepBadge") }}
+                  </span>
+                  <span v-if="item.confidence === 'exact'" class="badge badge-success">
+                    {{ t("deep.table.exactBadge") }}
+                  </span>
+                  <span v-else-if="item.confidence === 'fuzzy'" class="badge">
+                    {{ t("deep.table.fuzzyBadge") }}
+                  </span>
+                  <span v-if="!item.isKeepCandidate" class="badge" :class="riskBadgeClass(item.risk)">
+                    {{ t(`deep.risk.${item.risk}`) }}
+                  </span>
+                </div>
+              </td>
+              <td class="col-size">
+                <div class="size-cell">
+                  <span class="mono-num" style="font-size: 12.5px; color: var(--text-primary)">
+                    {{ formatBytes(item.sizeBytes) }}
+                  </span>
+                  <div v-if="item.sizeBytes > 0" class="size-bar">
+                    <div
+                      class="size-bar-fill"
+                      :class="item.risk"
+                      :style="{ width: `${sizeRatio(item.sizeBytes)}%` }"
+                    />
+                  </div>
+                </div>
+              </td>
+              <td class="col-actions">
+                <div class="row-actions">
+                  <button
+                    type="button"
+                    class="row-text-btn"
+                    :title="t('deep.actions.reveal')"
+                    @click="reveal(item)"
+                  >
+                    {{ t("deep.actions.revealShort") }}
+                  </button>
+                  <button
+                    v-if="item.module !== 'trash'"
+                    type="button"
+                    class="row-text-btn"
+                    :title="t('deep.actions.whitelist')"
+                    @click="sweep.whitelistAndRemove(item)"
+                  >
+                    {{ t("deep.actions.whitelistShort") }}
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   </div>
 </template>

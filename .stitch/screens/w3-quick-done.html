@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=1080, initial-scale=1.0">
+  <title>W3 · 一键清理 · 已干净 / 完成态</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .glass-window {
+      background: rgba(7, 9, 13, 0.92);
+      backdrop-filter: blur(32px) saturate(150%);
+      -webkit-backdrop-filter: blur(32px) saturate(150%);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 32px 80px rgba(0, 0, 0, 0.85);
+    }
+    .ambient-grid {
+      background-image: radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    .glass-header {
+      background: rgba(11, 14, 20, 0.55);
+      backdrop-filter: blur(24px) saturate(160%);
+      -webkit-backdrop-filter: blur(24px) saturate(160%);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .glass-panel {
+      background: linear-gradient(160deg, rgba(24, 30, 42, 0.52) 0%, rgba(12, 15, 22, 0.68) 100%);
+      backdrop-filter: blur(22px) saturate(150%);
+      -webkit-backdrop-filter: blur(22px) saturate(150%);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 16px 36px rgba(0, 0, 0, 0.40);
+    }
+    .glass-footer {
+      background: rgba(9, 11, 16, 0.50);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .btn-glass-primary {
+      background: linear-gradient(135deg, rgba(122, 162, 255, 0.28) 0%, rgba(60, 227, 204, 0.22) 100%);
+      border: 1px solid rgba(122, 162, 255, 0.45);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 8px 24px -6px rgba(122, 162, 255, 0.32);
+      backdrop-filter: blur(16px);
+    }
+    .btn-glass-secondary {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(16px);
+    }
+  </style>
+</head>
+<body class="min-h-screen w-full bg-dark-surface-container-lowest text-dark-on-surface font-body flex items-center justify-center p-md">
+  <div class="relative w-[1080px] min-h-[720px] max-h-[720px] rounded-lg glass-window flex flex-col overflow-hidden">
+    <!-- Layered Optical Light Field for Frosted Refraction -->
+    <div aria-hidden="true" class="pointer-events-none absolute inset-0 overflow-hidden">
+      <div class="absolute inset-0 ambient-grid opacity-60"></div>
+      <div class="absolute -top-36 -left-24 w-[560px] h-[560px] rounded-full" style="background: radial-gradient(circle, rgba(122,162,255,0.14) 0%, rgba(122,162,255,0) 68%);"></div>
+      <div class="absolute -bottom-40 -right-24 w-[600px] h-[600px] rounded-full" style="background: radial-gradient(circle, rgba(60,227,204,0.14) 0%, rgba(60,227,204,0) 68%);"></div>
+    </div>
+
+    <!-- Unified Top Bar -->
+    <header class="relative z-10 h-[52px] px-xl glass-header grid grid-cols-3 items-center shrink-0">
+      <div class="flex items-center gap-md">
+        <div class="flex items-center gap-xs" aria-hidden="true">
+          <span class="w-2.5 h-2.5 rounded-full bg-white/10 border border-white/10"></span>
+          <span class="w-2.5 h-2.5 rounded-full bg-white/10 border border-white/10"></span>
+          <span class="w-2.5 h-2.5 rounded-full bg-white/10 border border-white/10"></span>
+        </div>
+        <div class="flex items-center gap-sm">
+          <svg width="20" height="20" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+              <linearGradient id="w3-hd-rim" x1="12" y1="12" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#7AA2FF" stop-opacity="0.7"/>
+                <stop offset="100%" stop-color="#3CE3CC" stop-opacity="0.45"/>
+              </linearGradient>
+              <linearGradient id="w3-hd-top" x1="28" y1="24" x2="90" y2="58" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#EDF0F7"/>
+                <stop offset="100%" stop-color="#7AA2FF"/>
+              </linearGradient>
+              <linearGradient id="w3-hd-bot" x1="30" y1="62" x2="92" y2="96" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#3CE3CC"/>
+                <stop offset="100%" stop-color="#0FA896"/>
+              </linearGradient>
+            </defs>
+            <rect x="6" y="6" width="108" height="108" rx="28" fill="#0B0E14" stroke="url(#w3-hd-rim)" stroke-width="3.5"/>
+            <path d="M40 28H92L78 48H46L34 60H22L40 28Z" fill="url(#w3-hd-top)"/>
+            <path d="M86 60H98L80 92H28L42 72H74L86 60Z" fill="url(#w3-hd-bot)"/>
+          </svg>
+          <span class="font-headline text-title-md text-dark-on-surface tracking-tight" data-design-text-token="title-md">Sweep</span>
+        </div>
+        <span class="inline-flex items-center gap-xs text-dark-on-surface-variant font-label text-label-sm" data-design-text-token="label-sm">
+          <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="纯本地离线" class="inline-block w-1.5 h-1.5 rounded-full bg-dark-secondary"></span>
+          <span>本地离线</span>
+        </span>
+      </div>
+
+      <div class="flex justify-center">
+        <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal">
+          <div role="tablist" aria-label="清理模式" class="inline-flex items-center p-xs rounded-full bg-white/[0.04] border border-white/[0.08] backdrop-blur-md gap-xs">
+            <button role="tab" aria-selected="true" tabindex="0" class="px-lg py-xs rounded-full bg-white/[0.11] text-dark-on-surface font-label text-label-md shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
+              <span data-design-text-token="label-md">一键清理</span>
+            </button>
+            <button role="tab" aria-selected="false" tabindex="-1" class="px-lg py-xs rounded-full text-dark-on-surface-variant hover:text-dark-on-surface font-label text-label-md">
+              <span data-design-text-token="label-md">深度清理</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-sm">
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="清理历史" class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/[0.04] border border-white/[0.08] backdrop-blur-md text-dark-on-surface-variant hover:bg-white/[0.09] hover:border-white/[0.16] hover:text-dark-on-surface shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition-all">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>
+          </svg>
+        </button>
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="设置" class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/[0.04] border border-white/[0.08] backdrop-blur-md text-dark-on-surface-variant hover:bg-white/[0.09] hover:border-white/[0.16] hover:text-dark-on-surface shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition-all">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 17h4"/><path d="M12 17h8"/><circle cx="10" cy="17" r="2"/>
+          </svg>
+        </button>
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="关于 Sweep" class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/[0.04] border border-white/[0.08] backdrop-blur-md text-dark-on-surface-variant hover:bg-white/[0.09] hover:border-white/[0.16] hover:text-dark-on-surface shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition-all">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="8" r="0.5" fill="currentColor"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Clean / Done Centerpiece (Obsidian Frosted Glass) -->
+    <main class="relative z-10 flex-1 flex flex-col items-center justify-center px-3xl">
+      <div class="w-full max-w-[480px] flex flex-col items-center text-center gap-xl">
+        <!-- Precision Machined Optical Check Badge -->
+        <div class="w-16 h-16 rounded-full bg-white/[0.04] border border-[rgba(60,227,204,0.35)] backdrop-blur-xl flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_0_32px_-6px_rgba(60,227,204,0.32)]">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#3CE3CC" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 13l4 4L19 7"/>
+          </svg>
+        </div>
+
+        <div class="flex flex-col items-center gap-xs">
+          <span class="font-label text-label-md text-dark-secondary tracking-wide" data-design-text-token="label-md">系统已干净</span>
+          <h1 class="font-display text-display-lg text-dark-on-surface tabular-nums tracking-tight" data-design-text-token="display-lg">已释放 4.28 GB</h1>
+        </div>
+
+        <!-- 3-Stat Frosted Capsule -->
+        <div class="w-full rounded-lg glass-panel grid grid-cols-3 divide-x divide-white/[0.07] py-lg">
+          <div class="flex flex-col items-center gap-xs px-md">
+            <span class="font-headline text-headline-md text-dark-on-surface tabular-nums" data-design-text-token="headline-md">128 项</span>
+            <span class="text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">已清理</span>
+          </div>
+          <div class="flex flex-col items-center gap-xs px-md">
+            <span class="font-headline text-headline-md text-dark-on-surface tabular-nums" data-design-text-token="headline-md">2 项</span>
+            <span class="text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">已跳过（占用中）</span>
+          </div>
+          <div class="flex flex-col items-center gap-xs px-md">
+            <span class="font-headline text-headline-md text-dark-on-surface" data-design-text-token="headline-md">废纸篓</span>
+            <span class="text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">可随时恢复</span>
+          </div>
+        </div>
+
+        <!-- Luminous Glass Actions -->
+        <div class="flex items-center gap-md">
+          <button
+            data-component-id="button-secondary"
+            data-component-type="button"
+            data-component-variant="secondary"
+            type="button"
+            class="btn-glass-secondary inline-flex items-center justify-center gap-sm px-xl py-md rounded-full text-dark-on-surface font-label transition-all duration-state-change hover:bg-white/[0.10]"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/>
+            </svg>
+            <span data-design-text-token="label-lg">打开废纸篓</span>
+          </button>
+          <button
+            data-component-id="button-primary"
+            data-component-type="button"
+            data-component-variant="primary"
+            type="button"
+            class="btn-glass-primary inline-flex items-center justify-center gap-sm px-xl py-md rounded-full text-dark-on-surface font-label transition-all duration-state-change hover:brightness-110"
+          >
+            <span data-design-text-token="label-lg">重扫</span>
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Quiet Footer -->
+    <footer class="relative z-10 h-[40px] px-xl glass-footer flex items-center justify-between text-dark-on-surface-variant shrink-0">
+      <span class="font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">完成时间：2026-12-26 10:08</span>
+      <span class="font-mono text-mono-sm" data-design-text-token="mono-sm">移到废纸篓 · 可恢复</span>
+    </footer>
+  </div>
+</body>
+</html>

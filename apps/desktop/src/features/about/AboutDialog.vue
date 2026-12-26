@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import DialogSheet from "../../components/DialogSheet.vue";
+import BrandMark from "../../components/BrandMark.vue";
 import Icon from "../../components/Icon.vue";
-import markUrl from "../../assets/mark.png";
 import { useSettingsStore } from "../../stores/settings";
 import * as api from "../../lib/api";
 import { t } from "../../i18n";
@@ -22,42 +22,41 @@ async function openTrashFolder(): Promise<void> {
 
 <template>
   <DialogSheet :open="open" :title="t('about.title')" max-width="460px" @close="emit('close')">
-    <div style="display: flex; align-items: center; gap: 14px; padding: 4px 0">
-      <img
-        :src="markUrl"
-        alt="Sweep"
-        style="width: 58px; height: 58px; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.28))"
-      />
-      <div>
-        <div style="font-family: var(--font-display); font-size: 18px; font-weight: 650; letter-spacing: -0.02em">
-          Sweep
+    <template #header-extra>
+      <span class="mono-num" style="font-size: 11.5px; color: var(--text-secondary)">
+        v{{ settingsStore.info?.version ?? "0.1.0" }} (Local)
+      </span>
+    </template>
+
+    <div style="display: flex; align-items: center; gap: 14px; padding: 2px 0">
+      <BrandMark :size="44" />
+      <div style="min-width: 0">
+        <div style="font-size: 14px; font-weight: 600; color: var(--text-primary)">
+          {{ t("about.tagline") }}
         </div>
-        <div class="mono-num" style="font-size: 12px; color: var(--text-muted); margin-top: 2px">
-          {{ t("about.version") }} {{ settingsStore.info?.version ?? "0.1.0" }} ·
-          {{ settingsStore.info?.os ?? "" }} ({{ settingsStore.info?.arch ?? "" }})
+        <div style="font-size: 12px; color: var(--text-secondary); margin-top: 3px">
+          {{ t("about.taglineSub") }}
         </div>
       </div>
     </div>
 
-    <div class="callout callout-success">
-      <Icon name="shield" :size="16" style="flex-shrink: 0; margin-top: 1px" />
-      <div>
-        <strong>{{ t("about.offlineTitle") }}</strong>
-        <div style="margin-top: 2px">{{ t("about.offlineDesc") }}</div>
+    <div class="group-card" style="padding: 12px 14px">
+      <div style="font-size: 11.5px; color: var(--text-secondary); margin-bottom: 6px">
+        {{ t("about.protectedReadonly") }}
       </div>
-    </div>
-
-    <div v-if="settingsStore.info?.protectedSummary.length">
-      <div class="group-title">{{ t("about.protectedTitle") }}</div>
-      <div class="group-card">
-        <div
-          v-for="line in settingsStore.info.protectedSummary"
-          :key="line"
-          class="group-row mono"
-          style="font-size: 11px; color: var(--text-secondary); padding: 8px 12px"
-        >
-          {{ line }}
-        </div>
+      <div
+        v-if="settingsStore.info?.protectedSummary.length"
+        class="mono"
+        style="font-size: 11.5px; color: var(--text-primary); line-height: 1.6"
+      >
+        {{ settingsStore.info.protectedSummary.join(" · ") }}
+      </div>
+      <div
+        v-else
+        class="mono"
+        style="font-size: 11.5px; color: var(--text-primary)"
+      >
+        /System · /Library/Apple · C:\Windows\System32
       </div>
     </div>
 
@@ -66,7 +65,7 @@ async function openTrashFolder(): Promise<void> {
         <Icon name="trash" :size="14" />
         <span>{{ t("about.openTrash") }}</span>
       </button>
-      <button type="button" class="btn btn-primary" @click="emit('close')">
+      <button type="button" class="btn btn-secondary-glass" @click="emit('close')">
         {{ t("app.close") }}
       </button>
     </template>

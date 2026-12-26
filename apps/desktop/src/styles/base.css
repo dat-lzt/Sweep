@@ -41,7 +41,7 @@ button:disabled {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 
@@ -60,7 +60,7 @@ button:disabled {
   white-space: nowrap;
 }
 
-/* Custom ultra-clean scrollbars */
+/* Custom slim scrollbars */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -83,30 +83,39 @@ button:disabled {
   background-clip: content-box;
 }
 
-/* Shared enter transitions */
-.fade-slide-enter-active,
+/* Transitions (DESIGN.md surface-enter / exit) */
+.fade-slide-enter-active {
+  transition: opacity var(--motion-enter), transform var(--motion-enter);
+}
+
 .fade-slide-leave-active {
-  transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+  transition: opacity var(--motion-exit), transform var(--motion-exit);
 }
 
 .fade-slide-enter-from {
   opacity: 0;
-  transform: translateY(6px);
+  transform: translateY(5px);
 }
 
 .fade-slide-leave-to {
   opacity: 0;
-  transform: translateY(-4px);
+  transform: translateY(-3px);
 }
 
-.modal-pop-enter-active,
+.modal-pop-enter-active {
+  transition: opacity var(--motion-enter);
+}
+
 .modal-pop-leave-active {
-  transition: opacity 180ms var(--ease-out);
+  transition: opacity var(--motion-exit);
 }
 
-.modal-pop-enter-active .modal-sheet,
+.modal-pop-enter-active .modal-sheet {
+  transition: transform var(--motion-enter), opacity var(--motion-enter);
+}
+
 .modal-pop-leave-active .modal-sheet {
-  transition: transform 200ms var(--ease-out), opacity 180ms var(--ease-out);
+  transition: transform var(--motion-exit), opacity var(--motion-exit);
 }
 
 .modal-pop-enter-from,
@@ -117,7 +126,21 @@ button:disabled {
 .modal-pop-enter-from .modal-sheet,
 .modal-pop-leave-to .modal-sheet {
   opacity: 0;
-  transform: scale(0.97) translateY(8px);
+  transform: scale(0.97) translateY(6px);
+}
+
+.drawer-slide-enter-active {
+  transition: opacity var(--motion-enter), transform var(--motion-enter);
+}
+
+.drawer-slide-leave-active {
+  transition: opacity var(--motion-exit), transform var(--motion-exit);
+}
+
+.drawer-slide-enter-from,
+.drawer-slide-leave-to {
+  opacity: 0;
+  transform: translateX(16px);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -126,5 +149,6 @@ button:disabled {
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }
