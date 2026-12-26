@@ -47,6 +47,9 @@ trap cleanup EXIT
 
 mkdir -p "$OUT_DIR" "$STAGE"
 cp -R "$APP" "$STAGE/"
+if ! codesign --verify --deep --strict "$STAGE/$NAME.app" >/dev/null 2>&1; then
+  codesign --force --deep --sign - "$STAGE/$NAME.app"
+fi
 ln -s /Applications "$STAGE/Applications"
 rm -f "$DMG"
 hdiutil create -volname "$NAME" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
