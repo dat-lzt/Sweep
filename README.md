@@ -23,11 +23,17 @@ apps/desktop/       # Tauri 2 + Vue 3.5 + Pinia + Rust 单向分层桌面应用
 packages/contracts/ # 共享 IPC 命令名、事件名、DTO、错误码与设置 schema
 scripts/            # check.sh（全量质量门闩）/ make-dmg.sh（macOS DMG）
 .github/workflows/  # ci.yml 与 release.yml（macOS + Windows 矩阵构建）
-docs/prd/           # 产品架构与 IPC 契约
-docs/superpowers/   # 设计规范与实施计划
-DESIGN.md           # 深/浅双主题语义 token 与视觉规范
+docs/contracts/     # IPC 契约单一事实源（随代码同提交演进）
+docs/superpowers/   # 研发实施计划
+.kb.json            # 知识库联动元信息（不含私有路径）
 AGENTS.md           # 研发硬门闩与安全红线
 ```
+
+## 研发与文档
+
+- 研发硬门闩：[`AGENTS.md`](AGENTS.md)
+- IPC 契约：[`docs/contracts/02-ipc-contract.md`](docs/contracts/02-ipc-contract.md)
+- Stitch 项目：[Sweep Desktop](https://stitch.google.com/projects/2327654676151931483)（完整 PRD、`DESIGN.md` 与 Stitch 快照由维护者知识库 `sweep` 项目维护）
 
 ## 本地开发与检查
 
