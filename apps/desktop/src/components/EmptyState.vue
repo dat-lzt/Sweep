@@ -14,7 +14,7 @@ defineProps<{
       <Icon :name="icon ?? 'search'" :size="22" />
     </div>
     <h3>{{ title }}</h3>
-    <p>{{ description }}</p>
+    <p v-if="description">{{ description }}</p>
     <slot />
   </div>
 </template>

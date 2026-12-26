@@ -26,7 +26,7 @@ watch(
     <EmptyState
       v-if="!sweep.history.length"
       :title="t('history.empty')"
-      :description="t('quick.idleDesc')"
+      description=""
       icon="clock"
     />
     <div v-for="entry in sweep.history" :key="entry.id" class="history-card">

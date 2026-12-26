@@ -26,7 +26,7 @@ async function openTrashFolder(): Promise<void> {
       <img
         :src="markUrl"
         alt="Sweep"
-        style="width: 52px; height: 52px; border-radius: 14px; box-shadow: var(--shadow-card)"
+        style="width: 58px; height: 58px; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.28))"
       />
       <div>
         <div style="font-family: var(--font-display); font-size: 18px; font-weight: 650; letter-spacing: -0.02em">

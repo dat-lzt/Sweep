@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import Icon, { type IconName } from "../../components/Icon.vue";
+import Icon from "../../components/Icon.vue";
 import OrbitalGauge from "../../components/OrbitalGauge.vue";
 import ProgressBar from "../../components/ProgressBar.vue";
 import { useSweepStore } from "../../stores/sweep";
@@ -10,18 +10,18 @@ import { t } from "../../i18n";
 
 const sweep = useSweepStore();
 
-const scopeItems = computed(() => [
-  t("quick.scope.caches"),
-  t("quick.scope.browser"),
-  t("quick.scope.logs"),
-  t("quick.scope.temp"),
-]);
+const categoryColors: Record<string, string> = {
+  browser_cache: "#6366f1",
+  app_cache: "#38bdf8",
+  system_cache: "#818cf8",
+  logs: "#2fd492",
+  crash_reports: "#f5a623",
+  temp: "#a78bfa",
+  custom_junk: "#fb7185",
+};
 
-function categoryIcon(category: string): IconName {
-  if (category === "browser_cache") return "layers";
-  if (category === "logs" || category === "crash_reports") return "file";
-  if (category === "temp") return "clock";
-  return "spark";
+function colorFor(category: string): string {
+  return categoryColors[category] ?? "#6366f1";
 }
 
 const cleanPercent = computed(() => {
@@ -40,24 +40,18 @@ async function openSystemTrash(): Promise<void> {
 
 <template>
   <main class="quick-shell">
-    <!-- IDLE -->
+    <!-- IDLE: pure orb + one button -->
     <div v-if="sweep.quickPhase === 'idle'" class="quick-stage">
-      <OrbitalGauge icon="spark" :progress="0.72" />
-      <div class="quick-hero">
-        <h1>{{ t("quick.idleTitle") }}</h1>
-        <p class="quick-subtitle">{{ t("quick.idleDesc") }}</p>
-        <div class="scope-pills">
-          <span v-for="item in scopeItems" :key="item" class="scope-pill">
-            <span class="ok-icon"><Icon name="check" :size="12" /></span>
-            <span>{{ item }}</span>
-          </span>
-        </div>
-        <div class="quick-actions" style="margin-top: 10px">
-          <button type="button" class="btn btn-primary btn-lg btn-pill" @click="sweep.startQuickScan()">
-            <Icon name="zap" :size="15" />
-            <span>{{ t("quick.scanBtn") }}</span>
-          </button>
-        </div>
+      <OrbitalGauge
+        show-logo
+        interactive
+        :aria-label="t('quick.scanBtn')"
+        @press="sweep.startQuickScan()"
+      />
+      <div class="quick-controls">
+        <button type="button" class="btn btn-primary btn-lg btn-pill" @click="sweep.startQuickScan()">
+          <span>{{ t("quick.scanBtn") }}</span>
+        </button>
       </div>
     </div>
 
@@ -65,99 +59,82 @@ async function openSystemTrash(): Promise<void> {
     <div v-else-if="sweep.quickPhase === 'scanning'" class="quick-stage">
       <OrbitalGauge
         spinning
-        :kicker="t('quick.scanningKicker')"
         :value="formatBytes(sweep.quickProgress?.totalBytes ?? 0)"
+        :sub="t('quick.scanningKicker')"
       />
-      <div class="quick-hero" style="width: 100%; max-width: 460px">
-        <h1>{{ t("quick.scanningTitle") }}</h1>
-        <p class="quick-subtitle mono-num">
-          {{
-            t("quick.scanningProgress", {
-              paths: sweep.quickProgress?.scannedPaths ?? 0,
-              items: sweep.quickProgress?.foundItems ?? 0,
-            })
-          }}
-        </p>
-        <div style="width: 100%; max-width: 340px">
+      <div class="quick-controls">
+        <div style="width: 240px">
           <ProgressBar indeterminate />
         </div>
-        <p
-          v-if="sweep.quickProgress?.currentPath"
-          class="mono truncate"
-          style="width: 100%; margin: 0; font-size: 11px; color: var(--text-muted)"
-        >
-          {{ sweep.quickProgress.currentPath }}
-        </p>
-        <div class="quick-actions" style="margin-top: 6px">
-          <button type="button" class="btn btn-pill" @click="sweep.cancelActiveScan()">
-            {{ t("app.cancel") }}
-          </button>
-        </div>
+        <button type="button" class="btn btn-ghost btn-pill" @click="sweep.cancelActiveScan()">
+          {{ t("app.cancel") }}
+        </button>
       </div>
     </div>
 
     <!-- READY -->
     <div v-else-if="sweep.quickPhase === 'ready'" class="quick-stage">
       <template v-if="sweep.quickTotalBytes === 0">
-        <OrbitalGauge tone="emerald" icon="check" :progress="1" />
-        <div class="quick-hero">
-          <h1>{{ t("quick.readyCleanTitle") }}</h1>
-          <p class="quick-subtitle">{{ t("quick.readyCleanDesc") }}</p>
-          <div class="quick-actions" style="margin-top: 6px">
-            <button type="button" class="btn btn-emerald btn-lg btn-pill" @click="sweep.startQuickScan()">
-              <Icon name="refresh" :size="15" />
-              <span>{{ t("quick.rescan") }}</span>
-            </button>
-          </div>
+        <OrbitalGauge
+          tone="emerald"
+          show-check
+          interactive
+          :progress="1"
+          :aria-label="t('quick.rescan')"
+          @press="sweep.startQuickScan()"
+        />
+        <div class="quick-controls">
+          <span style="font-size: 14px; font-weight: 550; color: var(--text-secondary)">
+            {{ t("quick.readyCleanTitle") }}
+          </span>
+          <button type="button" class="btn btn-pill" @click="sweep.startQuickScan()">
+            <Icon name="refresh" :size="14" />
+            <span>{{ t("quick.rescan") }}</span>
+          </button>
         </div>
       </template>
 
       <template v-else>
         <OrbitalGauge
+          interactive
           :progress="1"
-          :kicker="t('quick.readyKicker')"
           :value="formatBytes(sweep.quickTotalBytes)"
+          :sub="t('quick.readyKicker')"
+          :aria-label="t('quick.cleanBtn')"
+          @press="sweep.startQuickClean()"
         />
-        <div class="quick-hero">
-          <h1>{{ t("quick.readyTitle") }}</h1>
-          <p class="quick-subtitle">{{ t("quick.readyDesc") }}</p>
-        </div>
 
-        <div class="cat-grid">
-          <button
-            v-for="(cat, idx) in sweep.quickCategories"
-            :key="cat.category"
-            type="button"
-            class="cat-card"
-            :style="{ animationDelay: `${idx * 45}ms` }"
-            @click="sweep.jumpToDeepJunk()"
-          >
-            <div class="cat-card-top">
-              <div class="cat-card-label">
-                <span class="cat-icon">
-                  <Icon :name="categoryIcon(cat.category)" :size="14" />
-                </span>
-                <span>{{ t(`quick.cat.${cat.category}`) }}</span>
-              </div>
-              <Icon name="arrowRight" :size="13" style="color: var(--text-muted)" />
-            </div>
-            <div class="cat-card-meta">
-              <span class="cat-size">{{ formatBytes(cat.bytes) }}</span>
-              <span class="cat-count mono-num">{{ t("quick.itemsUnit", { count: cat.count }) }}</span>
-            </div>
-            <ProgressBar
-              :percent="sweep.quickTotalBytes > 0 ? (cat.bytes / sweep.quickTotalBytes) * 100 : 0"
+        <!-- macOS Storage-style stacked horizontal bar -->
+        <button type="button" class="storage-bar-wrap" @click="sweep.jumpToDeepJunk()">
+          <div class="storage-track">
+            <div
+              v-for="cat in sweep.quickCategories"
+              :key="cat.category"
+              class="storage-seg"
+              :style="{
+                width: `${(cat.bytes / sweep.quickTotalBytes) * 100}%`,
+                background: colorFor(cat.category),
+              }"
             />
-          </button>
-        </div>
+          </div>
+          <div class="storage-legend">
+            <span
+              v-for="cat in sweep.quickCategories"
+              :key="cat.category"
+              class="storage-legend-item"
+            >
+              <span class="storage-dot" :style="{ background: colorFor(cat.category) }" />
+              <span>{{ t(`quick.cat.${cat.category}`) }}</span>
+              <span class="mono-num" style="color: var(--text-primary); font-weight: 550">
+                {{ formatBytes(cat.bytes) }}
+              </span>
+            </span>
+          </div>
+        </button>
 
         <div class="quick-actions">
-          <button type="button" class="btn btn-pill" @click="sweep.jumpToDeepJunk()">
-            {{ t("quick.viewInDeep") }}
-          </button>
           <button type="button" class="btn btn-primary btn-lg btn-pill" @click="sweep.startQuickClean()">
-            <Icon name="spark" :size="15" />
-            <span>{{ t("quick.cleanBtn", { size: formatBytes(sweep.quickTotalBytes) }) }}</span>
+            <span>{{ t("quick.cleanBtn") }}</span>
           </button>
         </div>
       </template>
@@ -168,27 +145,16 @@ async function openSystemTrash(): Promise<void> {
       <OrbitalGauge
         tone="emerald"
         :progress="cleanPercent / 100"
-        :kicker="t('quick.cleaningKicker')"
         :value="formatBytes(sweep.cleanProgress?.reclaimedBytes ?? 0)"
+        :sub="t('quick.cleaningKicker')"
       />
-      <div class="quick-hero" style="width: 100%; max-width: 420px">
-        <h1>{{ t("quick.cleaningTitle") }}</h1>
-        <p class="quick-subtitle mono-num">
-          {{
-            t("quick.cleaningProgress", {
-              completed: sweep.cleanProgress?.completed ?? 0,
-              total: sweep.cleanProgress?.total ?? sweep.quickItems.length,
-            })
-          }}
-        </p>
-        <div style="width: 100%; max-width: 340px">
+      <div class="quick-controls">
+        <div style="width: 240px">
           <ProgressBar :percent="cleanPercent" />
         </div>
-        <div class="quick-actions" style="margin-top: 6px">
-          <button type="button" class="btn btn-pill" @click="sweep.cancelActiveClean()">
-            {{ t("app.cancel") }}
-          </button>
-        </div>
+        <button type="button" class="btn btn-ghost btn-pill" @click="sweep.cancelActiveClean()">
+          {{ t("app.cancel") }}
+        </button>
       </div>
     </div>
 
@@ -196,23 +162,13 @@ async function openSystemTrash(): Promise<void> {
     <div v-else class="quick-stage">
       <OrbitalGauge
         tone="emerald"
+        interactive
         :progress="1"
-        :kicker="t('quick.doneKicker')"
         :value="formatBytes(sweep.lastCleanDone?.reclaimedBytes ?? 0)"
+        :sub="t('quick.doneKicker')"
+        :aria-label="t('quick.rescan')"
+        @press="sweep.startQuickScan()"
       />
-      <div class="quick-hero">
-        <h1>{{ t("quick.doneTitle") }}</h1>
-        <p class="quick-subtitle">
-          {{
-            sweep.lastCleanDone?.cancelled
-              ? t("quick.doneCancelled", {
-                  cleaned: sweep.lastCleanDone.cleanedCount,
-                  size: formatBytes(sweep.lastCleanDone.reclaimedBytes),
-                })
-              : t("quick.doneDesc")
-          }}
-        </p>
-      </div>
 
       <div class="stat-strip">
         <div class="stat-chip">
@@ -220,7 +176,7 @@ async function openSystemTrash(): Promise<void> {
           <span>{{ t("quick.statCleaned") }}</span>
           <strong>{{ sweep.lastCleanDone?.cleanedCount ?? 0 }}</strong>
         </div>
-        <div class="stat-chip">
+        <div v-if="(sweep.lastCleanDone?.skippedCount ?? 0) > 0" class="stat-chip">
           <span class="badge-dot" style="background: var(--warning)" />
           <span>{{ t("quick.statSkipped") }}</span>
           <strong>{{ sweep.lastCleanDone?.skippedCount ?? 0 }}</strong>
@@ -237,8 +193,8 @@ async function openSystemTrash(): Promise<void> {
           <Icon name="trash" :size="14" />
           <span>{{ t("quick.openTrash") }}</span>
         </button>
-        <button type="button" class="btn btn-primary btn-lg btn-pill" @click="sweep.startQuickScan()">
-          <Icon name="refresh" :size="15" />
+        <button type="button" class="btn btn-primary btn-pill" @click="sweep.startQuickScan()">
+          <Icon name="refresh" :size="14" />
           <span>{{ t("quick.rescan") }}</span>
         </button>
       </div>

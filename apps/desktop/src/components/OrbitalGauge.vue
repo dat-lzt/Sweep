@@ -1,101 +1,103 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import Icon, { type IconName } from "./Icon.vue";
+import markUrl from "../assets/mark.png";
+import Icon from "./Icon.vue";
 
 const props = defineProps<{
   tone?: "accent" | "emerald";
   spinning?: boolean;
   progress?: number | null;
   value?: string;
-  kicker?: string;
-  icon?: IconName;
+  sub?: string;
+  showLogo?: boolean;
+  showCheck?: boolean;
+  interactive?: boolean;
+  ariaLabel?: string;
 }>();
 
-const radius = 88;
+const emit = defineEmits<{ (e: "press"): void }>();
+
+const radius = 108;
 const circumference = 2 * Math.PI * radius;
 
 const dashOffset = computed(() => {
-  if (props.progress == null) return circumference * 0.25;
+  if (props.progress == null) return circumference;
   const clamped = Math.min(1, Math.max(0, props.progress));
   return circumference * (1 - clamped);
-});
-
-const ticks = Array.from({ length: 36 }, (_, i) => {
-  const angle = (i * 10 * Math.PI) / 180;
-  const inner = i % 3 === 0 ? 73 : 76;
-  const outer = 79;
-  return {
-    x1: 107 + Math.cos(angle) * inner,
-    y1: 107 + Math.sin(angle) * inner,
-    x2: 107 + Math.cos(angle) * outer,
-    y2: 107 + Math.sin(angle) * outer,
-    major: i % 3 === 0,
-  };
 });
 </script>
 
 <template>
-  <div class="gauge-wrap">
-    <div class="gauge-glow" :class="{ 'is-emerald': tone === 'emerald' }" />
-    <svg class="gauge-svg" viewBox="0 0 214 214" aria-hidden="true">
+  <div class="orb-stage">
+    <div
+      class="orb-aurora"
+      :class="{ 'is-scanning': spinning, 'is-emerald': tone === 'emerald' }"
+    />
+
+    <svg class="orb-ring-svg" viewBox="0 0 248 248" aria-hidden="true">
       <defs>
-        <linearGradient id="sweepGaugeAccent" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="var(--accent-2)" />
-          <stop offset="100%" stop-color="var(--accent)" />
+        <linearGradient id="sweepOrbAccent" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#818cf8" />
+          <stop offset="52%" stop-color="#38bdf8" />
+          <stop offset="100%" stop-color="#2fd492" />
         </linearGradient>
-        <linearGradient id="sweepGaugeEmerald" x1="0%" y1="0%" x2="100%" y2="100%">
+        <linearGradient id="sweepOrbEmerald" x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stop-color="#34d399" />
-          <stop offset="100%" stop-color="#0d9668" />
+          <stop offset="100%" stop-color="#10b981" />
         </linearGradient>
       </defs>
 
-      <!-- Subtle precision tick marks -->
-      <line
-        v-for="(tk, idx) in ticks"
-        :key="idx"
-        :x1="tk.x1"
-        :y1="tk.y1"
-        :x2="tk.x2"
-        :y2="tk.y2"
-        stroke="var(--gauge-tick)"
-        :stroke-width="tk.major ? 1.5 : 1"
-        stroke-linecap="round"
-        :opacity="tk.major ? 0.9 : 0.45"
-      />
-
-      <!-- Outer track ring -->
+      <!-- Subtle whisper track -->
       <circle
-        cx="107"
-        cy="107"
+        cx="124"
+        cy="124"
         :r="radius"
         fill="none"
         stroke="var(--gauge-track)"
-        stroke-width="8"
+        stroke-width="2"
       />
 
-      <!-- Sweeping or determinate progress arc -->
+      <!-- Animated liquid progress arc -->
       <circle
-        cx="107"
-        cy="107"
+        v-if="spinning || (progress != null && progress > 0)"
+        cx="124"
+        cy="124"
         :r="radius"
         fill="none"
-        :stroke="tone === 'emerald' ? 'url(#sweepGaugeEmerald)' : 'url(#sweepGaugeAccent)'"
-        stroke-width="8"
+        :stroke="tone === 'emerald' ? 'url(#sweepOrbEmerald)' : 'url(#sweepOrbAccent)'"
+        stroke-width="4"
         stroke-linecap="round"
         :stroke-dasharray="circumference"
         :stroke-dashoffset="spinning ? circumference * 0.72 : dashOffset"
-        :class="{ 'gauge-sweep': spinning }"
-        style="transition: stroke-dashoffset 420ms cubic-bezier(0.22, 1, 0.36, 1)"
+        :class="{ 'orb-ring-sweep': spinning }"
+        style="transition: stroke-dashoffset 440ms cubic-bezier(0.22, 1, 0.36, 1)"
       />
     </svg>
 
-    <div class="gauge-center">
-      <div v-if="icon && !value" class="gauge-icon" :class="{ 'is-emerald': tone === 'emerald' }">
-        <Icon :name="icon" :size="22" />
+    <button
+      v-if="interactive"
+      type="button"
+      class="orb-core"
+      :aria-label="ariaLabel"
+      @click="emit('press')"
+    >
+      <img v-if="showLogo" :src="markUrl" alt="" class="orb-logo" />
+      <div v-else-if="showCheck" class="orb-check">
+        <Icon name="check" :size="24" />
       </div>
       <template v-else>
-        <span v-if="kicker" class="gauge-kicker">{{ kicker }}</span>
-        <span class="gauge-value" :class="{ compact: (value?.length ?? 0) > 8 }">{{ value }}</span>
+        <span class="orb-value" :class="{ compact: (value?.length ?? 0) > 8 }">{{ value }}</span>
+        <span v-if="sub" class="orb-sub">{{ sub }}</span>
+      </template>
+    </button>
+
+    <div v-else class="orb-core">
+      <div v-if="showCheck" class="orb-check">
+        <Icon name="check" :size="24" />
+      </div>
+      <template v-else>
+        <span class="orb-value" :class="{ compact: (value?.length ?? 0) > 8 }">{{ value }}</span>
+        <span v-if="sub" class="orb-sub">{{ sub }}</span>
       </template>
     </div>
   </div>
