@@ -1,0 +1,9 @@
+pub mod fs_safe;
+pub mod hasher;
+pub mod history_store;
+pub mod logger;
+pub mod modules;
+pub mod platform;
+pub mod scanner;
+pub mod settings_store;
+pub mod trash_ops;

@@ -1,0 +1,20 @@
+[[permission]]
+identifier = "allow-sweep-commands"
+description = "Sweep v0.1 desktop window commands"
+commands.allow = [
+  "scan_start",
+  "scan_cancel",
+  "clean_start",
+  "clean_cancel",
+  "load_settings",
+  "save_settings",
+  "reset_settings",
+  "load_history",
+  "clear_history",
+  "add_whitelist",
+  "remove_whitelist",
+  "reveal_path",
+  "open_trash",
+  "export_report",
+  "system_info",
+]

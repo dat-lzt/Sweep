@@ -1,0 +1,69 @@
+use std::sync::Arc;
+
+use crate::services::clean_service::CleanService;
+use crate::services::scan_service::ScanService;
+
+pub mod commands;
+pub mod domain;
+pub mod infra;
+pub mod services;
+
+#[cfg(target_os = "macos")]
+fn set_dock_icon() {
+    let path = std::env::temp_dir().join("sweep-dock-icon.png");
+    if std::fs::write(&path, include_bytes!("../icons/icon.png")).is_err() {
+        return;
+    }
+    let Some(marker) = objc2::MainThreadMarker::new() else {
+        return;
+    };
+    use objc2::AnyThread;
+    let ns_path = objc2_foundation::NSString::from_str(&path.to_string_lossy());
+    let Some(image) = objc2_app_kit::NSImage::initWithContentsOfFile(
+        objc2_app_kit::NSImage::alloc(),
+        &ns_path,
+    ) else {
+        return;
+    };
+    // Ensure dev binary displays the Sweep icon in the Dock.
+    unsafe {
+        objc2_app_kit::NSApplication::sharedApplication(marker)
+            .setApplicationIconImage(Some(&image));
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let scan_service = Arc::new(ScanService::new());
+    let clean_service = Arc::new(CleanService::new());
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .manage(scan_service)
+        .manage(clean_service)
+        .setup(|_app| {
+            #[cfg(target_os = "macos")]
+            set_dock_icon();
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::scan::scan_start,
+            commands::scan::scan_cancel,
+            commands::clean::clean_start,
+            commands::clean::clean_cancel,
+            commands::data::load_settings,
+            commands::data::save_settings,
+            commands::data::reset_settings,
+            commands::data::load_history,
+            commands::data::clear_history,
+            commands::data::add_whitelist,
+            commands::data::remove_whitelist,
+            commands::system::reveal_path,
+            commands::system::open_trash,
+            commands::system::export_report,
+            commands::system::system_info,
+        ])
+        .run(tauri::generate_context!())
+        .expect("Failed to run Sweep application");
+}
