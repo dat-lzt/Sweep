@@ -8,8 +8,8 @@ import ActionBar from "./ActionBar.vue";
 <template>
   <div class="deep-shell">
     <div class="deep-workspace">
+      <ModuleTabs />
       <section class="deep-main">
-        <ModuleTabs />
         <ResultTable />
       </section>
       <FilterRail />

@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import type { Mode } from "@sweep/contracts";
+import type { Appearance, Mode } from "@sweep/contracts";
 import markUrl from "./assets/mark.png";
-import Icon from "./components/Icon.vue";
-import Segmented from "./components/Segmented.vue";
+import Icon, { type IconName } from "./components/Icon.vue";
 import ConfirmPermanentModal from "./components/ConfirmPermanentModal.vue";
 import QuickWorkbench from "./features/quick/QuickWorkbench.vue";
 import DeepWorkbench from "./features/deep/DeepWorkbench.vue";
@@ -25,10 +24,23 @@ const showAbout = ref(false);
 
 useThemeAndLocale();
 
-const modeOptions = computed(() => [
-  { value: "quick" as Mode, label: t("app.modeQuick") },
-  { value: "deep" as Mode, label: t("app.modeDeep") },
-]);
+const themeIcon = computed<IconName>(() => {
+  if (settingsStore.settings.appearance === "light") return "sun";
+  if (settingsStore.settings.appearance === "dark") return "moon";
+  return "monitor";
+});
+
+function cycleTheme(): void {
+  const order: Appearance[] = ["system", "light", "dark"];
+  const idx = order.indexOf(settingsStore.settings.appearance);
+  const next = order[(idx + 1) % order.length];
+  void settingsStore.update({ appearance: next });
+}
+
+function setMode(next: Mode): void {
+  if (sweep.scanning || sweep.cleaning || sweep.mode === next) return;
+  sweep.setMode(next);
+}
 
 useShortcuts({
   onEscape: () => {
@@ -64,19 +76,51 @@ onMounted(async () => {
       <div class="brand">
         <img :src="markUrl" alt="Sweep" class="brand-mark" />
         <strong>{{ t("app.name") }}</strong>
-        <span class="badge badge-success">{{ t("app.localBadge") }}</span>
+        <span class="badge badge-success">
+          <span class="badge-dot" />
+          {{ t("app.localBadge") }}
+        </span>
       </div>
 
-      <div class="topbar-center" style="width: 220px">
-        <Segmented
-          :model-value="sweep.mode"
-          :options="modeOptions"
-          :disabled="sweep.scanning || sweep.cleaning"
-          @update:model-value="sweep.setMode"
-        />
+      <div class="topbar-center">
+        <div class="seg seg-pill" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="sweep.mode === 'quick'"
+            class="seg-btn"
+            :class="{ active: sweep.mode === 'quick' }"
+            :disabled="sweep.scanning || sweep.cleaning"
+            @click="setMode('quick')"
+          >
+            <Icon name="zap" :size="13" />
+            <span>{{ t("app.modeQuick") }}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="sweep.mode === 'deep'"
+            class="seg-btn"
+            :class="{ active: sweep.mode === 'deep' }"
+            :disabled="sweep.scanning || sweep.cleaning"
+            @click="setMode('deep')"
+          >
+            <Icon name="layers" :size="13" />
+            <span>{{ t("app.modeDeep") }}</span>
+          </button>
+        </div>
       </div>
 
       <div class="topbar-actions">
+        <button
+          type="button"
+          class="btn btn-ghost btn-icon"
+          :title="t('app.themeCycle')"
+          :aria-label="t('app.themeCycle')"
+          @click="cycleTheme"
+        >
+          <Icon :name="themeIcon" :size="16" />
+        </button>
         <button
           type="button"
           class="btn btn-ghost btn-icon"
@@ -107,8 +151,10 @@ onMounted(async () => {
       </div>
     </header>
 
-    <QuickWorkbench v-if="sweep.mode === 'quick'" />
-    <DeepWorkbench v-else />
+    <Transition name="fade-slide" mode="out-in">
+      <QuickWorkbench v-if="sweep.mode === 'quick'" key="quick" />
+      <DeepWorkbench v-else key="deep" />
+    </Transition>
 
     <HistoryDialog :open="showHistory" @close="showHistory = false" />
     <SettingsDialog :open="showSettings" @close="showSettings = false" />
@@ -123,8 +169,10 @@ onMounted(async () => {
       @confirm="sweep.confirmPendingClean()"
     />
 
-    <div v-if="sweep.toastMessage" class="toast" role="status">
-      {{ sweep.toastMessage }}
-    </div>
+    <Transition name="fade-slide">
+      <div v-if="sweep.toastMessage" class="toast" role="status">
+        {{ sweep.toastMessage }}
+      </div>
+    </Transition>
   </div>
 </template>

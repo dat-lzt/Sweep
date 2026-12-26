@@ -4,6 +4,7 @@
     "localBadge": "Local · Offline",
     "modeQuick": "Quick Clean",
     "modeDeep": "Deep Clean",
+    "themeCycle": "Switch appearance",
     "history": "History",
     "settings": "Settings",
     "about": "About",
@@ -16,23 +17,37 @@
   },
   "quick": {
     "idleTitle": "Reclaim disk space safely",
-    "idleDesc": "Scans only safely rebuildable system/browser caches, temp files, and expired logs. Never touches accounts, chats, or personal docs.",
+    "idleDesc": "Scans only safely rebuildable system & browser caches, temp files, and expired logs. Passwords, bookmarks, chats, and personal docs stay untouched.",
     "scanBtn": "Start Scan",
     "scanningTitle": "Scanning safe caches…",
+    "scanningKicker": "Found",
     "scanningProgress": "{paths} paths checked · {items} items found",
-    "readyCleanTitle": "Your system is clean",
+    "readyCleanTitle": "Your system is spotless",
     "readyCleanDesc": "No safe caches or expired logs found to remove.",
-    "readyTitle": "Safe space ready to reclaim",
-    "readyDesc": "All items move to Trash / Recycle Bin and can be restored.",
-    "cleanBtn": "Quick Clean ({size})",
+    "readyTitle": "Ready to reclaim safely",
+    "readyKicker": "Reclaimable",
+    "readyDesc": "Every item moves to Trash / Recycle Bin and can be restored anytime.",
+    "cleanBtn": "Quick Clean · {size}",
     "cleaningTitle": "Moving items to Trash…",
+    "cleaningKicker": "Reclaimed",
     "cleaningProgress": "{completed} / {total} items",
-    "doneTitle": "Clean complete",
-    "doneDesc": "Reclaimed {size}. Moved {cleaned} to Trash, skipped {skipped}, failed {failed}.",
+    "doneTitle": "All clean",
+    "doneKicker": "Reclaimed",
+    "doneDesc": "Removed items are waiting safely in Trash / Recycle Bin whenever you want to empty it.",
     "doneCancelled": "Clean cancelled. {cleaned} completed ({size} reclaimed).",
+    "statCleaned": "Cleaned",
+    "statSkipped": "Skipped",
+    "statFailed": "Failed",
     "openTrash": "Open Trash",
     "rescan": "Scan Again",
     "viewInDeep": "View details",
+    "itemsUnit": "{count} items",
+    "scope": {
+      "caches": "System & App Caches",
+      "browser": "Browser Cache",
+      "logs": "Logs & Crash Reports",
+      "temp": "Temporary Files"
+    },
     "cat": {
       "system_cache": "System Cache",
       "app_cache": "App Cache",
@@ -44,6 +59,11 @@
     }
   },
   "deep": {
+    "groups": {
+      "clean": "Clean",
+      "optimize": "Optimize & Apps",
+      "analyze": "Analyze & Hygiene"
+    },
     "modules": {
       "junk": "Junk & Cache",
       "trash": "Trash",
@@ -53,6 +73,15 @@
       "duplicates": "Duplicates",
       "hygiene": "Hygiene"
     },
+    "moduleDesc": {
+      "junk": "Rebuildable system, app, and browser caches with sensitive data strictly excluded.",
+      "trash": "Items currently inside Trash / Recycle Bin; cleaning removes them permanently.",
+      "dev": "Package caches and project build artifacts (node_modules, target, DerivedData).",
+      "uninstall": "Installed applications and matched residual folders; fuzzy matches default off.",
+      "large": "Files above your size threshold and items untouched for a long time.",
+      "duplicates": "Byte-identical copies verified via 3-stage BLAKE3; 1 copy is always kept.",
+      "hygiene": "Empty folders and dangling symlinks (unlinks only the link itself)."
+    },
     "actions": {
       "scanModule": "Scan module",
       "scanAll": "Full deep scan",
@@ -61,10 +90,10 @@
       "cancelClean": "Stop clean",
       "exportReport": "Export JSON",
       "rescan": "Rescan",
-      "reveal": "Reveal",
-      "whitelist": "Whitelist",
+      "reveal": "Reveal in Finder",
+      "whitelist": "Add to whitelist",
       "selectAll": "Select all",
-      "deselectAll": "Clear selection",
+      "deselectAll": "Clear",
       "addRoot": "Add folder"
     },
     "table": {
@@ -78,10 +107,11 @@
       "fuzzyBadge": "Fuzzy",
       "idleDays": "{days}d idle",
       "emptyTitle": "Module not scanned yet",
-      "emptyDesc": "Click \"Scan module\" or \"Full deep scan\" on the right to begin.",
+      "emptyDesc": "Click \"Scan module\" or \"Full deep scan\" at the bottom left to begin.",
       "noMatchTitle": "No matching items",
       "noMatchDesc": "Try relaxing risk, size, age, or keyword filters.",
-      "summary": "{count} items · {size} · {selected} selected ({selectedSize})"
+      "summary": "{count} items · {size}",
+      "selectedSummary": "{selected} selected · {selectedSize}"
     },
     "risk": {
       "all": "All",
@@ -97,13 +127,13 @@
       "minSizeLabel": "Min size (MB)",
       "minDaysLabel": "Unmodified days",
       "keepStrategyLabel": "Keep strategy",
-      "keepOldest": "Oldest",
-      "keepNewest": "Newest",
-      "keepShallowest": "Shallowest",
+      "keepOldest": "Keep oldest copy",
+      "keepNewest": "Keep newest copy",
+      "keepShallowest": "Keep shallowest path",
       "rootsTitle": "Scan roots",
       "noCustomRoots": "Using system default folders",
       "strategyTitle": "Removal mode",
-      "strategyTrash": "Move to Trash",
+      "strategyTrash": "Move to Trash (Safe)",
       "strategyPermanent": "Delete permanently",
       "trashNotice": "Items in Trash are removed permanently when cleaned.",
       "permanentNotice": "Permanent deletion cannot be undone and requires confirmation.",
@@ -161,6 +191,10 @@
   },
   "settings": {
     "title": "Settings",
+    "sectionGeneral": "Appearance & Language",
+    "sectionRules": "Rules & Thresholds",
+    "sectionDirs": "Scan Directories",
+    "sectionSafety": "Safety & Diagnostics",
     "appearance": "Appearance",
     "appearanceSystem": "System",
     "appearanceLight": "Light",

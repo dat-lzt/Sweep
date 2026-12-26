@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import Icon from "./Icon.vue";
+import Icon, { type IconName } from "./Icon.vue";
 
 defineProps<{
   title: string;
   description: string;
-  icon?: "search" | "shield" | "spark" | "folder";
+  icon?: IconName;
 }>();
 </script>
 
 <template>
   <div class="empty-state">
-    <Icon :name="icon ?? 'search'" :size="28" style="color: var(--text-muted)" />
+    <div class="empty-icon-box">
+      <Icon :name="icon ?? 'search'" :size="22" />
+    </div>
     <h3>{{ title }}</h3>
     <p>{{ description }}</p>
     <slot />

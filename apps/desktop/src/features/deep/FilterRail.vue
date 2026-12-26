@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { ALL_MODULES, type DeleteStrategy, type KeepStrategy, type RiskLevel } from "@sweep/contracts";
+import type { KeepStrategy, RiskLevel } from "@sweep/contracts";
 import Segmented from "../../components/Segmented.vue";
 import Icon from "../../components/Icon.vue";
 import { useSweepStore } from "../../stores/sweep";
@@ -18,15 +18,10 @@ const riskOptions = computed(() => [
   { value: "advanced" as RiskLevel, label: t("deep.risk.advanced") },
 ]);
 
-const keepOptions = computed(() => [
-  { value: "oldest" as KeepStrategy, label: t("deep.rail.keepOldest") },
-  { value: "newest" as KeepStrategy, label: t("deep.rail.keepNewest") },
-  { value: "shallowest" as KeepStrategy, label: t("deep.rail.keepShallowest") },
-]);
-
-const strategyOptions = computed(() => [
-  { value: "trash" as DeleteStrategy, label: t("deep.rail.strategyTrash") },
-  { value: "permanent" as DeleteStrategy, label: t("deep.rail.strategyPermanent") },
+const keepOptions = computed<Array<{ value: KeepStrategy; label: string }>>(() => [
+  { value: "oldest", label: t("deep.rail.keepOldest") },
+  { value: "newest", label: t("deep.rail.keepNewest") },
+  { value: "shallowest", label: t("deep.rail.keepShallowest") },
 ]);
 
 const activeRootsKey = computed<"devRoots" | "scanRoots" | null>(() => {
@@ -57,51 +52,16 @@ async function removeRoot(dir: string): Promise<void> {
 
 <template>
   <aside class="rail">
-    <!-- Scan Controls -->
-    <div class="rail-section">
-      <div class="rail-label">{{ t("deep.rail.scanTitle") }}</div>
-      <template v-if="sweep.scanning">
-        <button type="button" class="btn" @click="sweep.cancelActiveScan()">
-          <Icon name="spinner" :size="14" />
-          {{ t("deep.actions.cancelScan") }}
-        </button>
-      </template>
-      <template v-else>
-        <button
-          type="button"
-          class="btn btn-primary"
-          :disabled="sweep.cleaning"
-          @click="sweep.startDeepScan([sweep.activeModule])"
-        >
-          {{ t("deep.actions.scanModule") }}
-        </button>
-        <button
-          type="button"
-          class="btn"
-          :disabled="sweep.cleaning"
-          @click="sweep.startDeepScan([...ALL_MODULES])"
-        >
-          {{ t("deep.actions.scanAll") }}
-        </button>
-      </template>
-    </div>
-
     <!-- Filters -->
     <div class="rail-section">
       <div class="rail-label">{{ t("deep.rail.filterTitle") }}</div>
-      <input
-        v-model="sweep.filters.keyword"
-        type="search"
-        class="text-input"
-        :placeholder="t('deep.rail.keywordPlaceholder')"
-      />
-      <div style="font-size: 11px; color: var(--text-secondary)">
+      <div style="font-size: 11.5px; color: var(--text-secondary)">
         {{ t("deep.rail.riskLabel") }}
       </div>
       <Segmented v-model="sweep.filters.risk" :options="riskOptions" />
 
-      <div class="rail-row" style="margin-top: 4px">
-        <span style="font-size: 11.5px; color: var(--text-secondary)">
+      <div class="rail-row" style="margin-top: 6px">
+        <span style="font-size: 12px; color: var(--text-secondary)">
           {{ t("deep.rail.minSizeLabel") }}
         </span>
         <input
@@ -109,12 +69,12 @@ async function removeRoot(dir: string): Promise<void> {
           type="number"
           min="0"
           class="num-input"
-          style="width: 84px"
+          style="width: 78px"
         />
       </div>
 
       <div class="rail-row">
-        <span style="font-size: 11.5px; color: var(--text-secondary)">
+        <span style="font-size: 12px; color: var(--text-secondary)">
           {{ t("deep.rail.minDaysLabel") }}
         </span>
         <input
@@ -122,53 +82,88 @@ async function removeRoot(dir: string): Promise<void> {
           type="number"
           min="0"
           class="num-input"
-          style="width: 84px"
+          style="width: 78px"
         />
       </div>
     </div>
 
-    <!-- Keep strategy for Duplicates -->
+    <!-- Keep strategy cards for Duplicates -->
     <div v-if="sweep.activeModule === 'duplicates'" class="rail-section">
       <div class="rail-label">{{ t("deep.rail.keepStrategyLabel") }}</div>
-      <Segmented
-        :model-value="sweep.filters.keepStrategy"
-        :options="keepOptions"
-        @update:model-value="sweep.applyKeepStrategy"
-      />
+      <div class="choice-stack">
+        <button
+          v-for="opt in keepOptions"
+          :key="opt.value"
+          type="button"
+          class="choice-card"
+          :class="{ active: sweep.filters.keepStrategy === opt.value }"
+          @click="sweep.applyKeepStrategy(opt.value)"
+        >
+          <Icon name="copy" :size="14" />
+          <span>{{ opt.label }}</span>
+          <span class="radio-dot" />
+        </button>
+      </div>
       <div class="callout callout-info">
         <Icon name="shield" :size="14" style="flex-shrink: 0; margin-top: 1px" />
         <span>{{ t("deep.rail.dupNotice") }}</span>
       </div>
     </div>
 
-    <!-- Roots -->
+    <!-- Scan Roots -->
     <div v-if="activeRootsKey" class="rail-section">
       <div class="rail-row">
         <div class="rail-label">{{ t("deep.rail.rootsTitle") }}</div>
         <button type="button" class="link-btn" @click="addRoot">
-          {{ t("deep.actions.addRoot") }}
+          <Icon name="plus" :size="12" />
+          <span>{{ t("deep.actions.addRoot") }}</span>
         </button>
       </div>
-      <div v-if="!activeRoots.length" style="font-size: 11px; color: var(--text-muted)">
+      <div v-if="!activeRoots.length" style="font-size: 11.5px; color: var(--text-muted)">
         {{ t("deep.rail.noCustomRoots") }}
       </div>
       <div v-for="dir in activeRoots" :key="dir" class="root-chip">
-        <span class="mono truncate" :title="dir">{{ dir }}</span>
-        <button type="button" class="link-btn subtle" @click="removeRoot(dir)">
+        <Icon name="folder" :size="12" style="color: var(--text-muted); flex-shrink: 0" />
+        <span class="mono truncate" style="flex: 1" :title="dir">{{ dir }}</span>
+        <button
+          type="button"
+          class="link-btn subtle"
+          style="padding: 2px"
+          :aria-label="t('app.delete')"
+          @click="removeRoot(dir)"
+        >
           <Icon name="x" :size="12" />
         </button>
       </div>
     </div>
 
-    <!-- Delete strategy -->
+    <!-- Removal mode choice cards -->
     <div class="rail-section">
       <div class="rail-label">{{ t("deep.rail.strategyTitle") }}</div>
-      <Segmented
-        v-if="sweep.activeModule !== 'trash'"
-        v-model="sweep.deleteStrategy"
-        :options="strategyOptions"
-        :disabled="sweep.cleaning"
-      />
+      <div v-if="sweep.activeModule !== 'trash'" class="choice-stack">
+        <button
+          type="button"
+          class="choice-card"
+          :class="{ active: sweep.deleteStrategy === 'trash' }"
+          :disabled="sweep.cleaning"
+          @click="sweep.deleteStrategy = 'trash'"
+        >
+          <Icon name="shield" :size="14" />
+          <span>{{ t("deep.rail.strategyTrash") }}</span>
+          <span class="radio-dot" />
+        </button>
+        <button
+          type="button"
+          class="choice-card"
+          :class="{ 'active-danger': sweep.deleteStrategy === 'permanent' }"
+          :disabled="sweep.cleaning"
+          @click="sweep.deleteStrategy = 'permanent'"
+        >
+          <Icon name="warn" :size="14" />
+          <span>{{ t("deep.rail.strategyPermanent") }}</span>
+          <span class="radio-dot" />
+        </button>
+      </div>
       <div v-if="sweep.activeModule === 'trash'" class="callout callout-danger">
         <Icon name="warn" :size="14" style="flex-shrink: 0; margin-top: 1px" />
         <span>{{ t("deep.rail.trashNotice") }}</span>

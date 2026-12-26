@@ -29,8 +29,8 @@ const languageOptions = computed(() => [
 ]);
 
 const strategyOptions = computed(() => [
-  { value: "trash" as DeleteStrategy, label: t("deep.rail.strategyTrash") },
-  { value: "permanent" as DeleteStrategy, label: t("deep.rail.strategyPermanent") },
+  { value: "trash" as DeleteStrategy, label: t("history.trash") },
+  { value: "permanent" as DeleteStrategy, label: t("history.permanent") },
 ]);
 
 const keepOptions = computed(() => [
@@ -74,136 +74,153 @@ async function resetAll(): Promise<void> {
 </script>
 
 <template>
-  <DialogSheet :open="open" :title="t('settings.title')" max-width="560px" @close="emit('close')">
-    <div class="setting-row">
-      <div class="setting-meta">
-        <strong>{{ t("settings.appearance") }}</strong>
-      </div>
-      <div style="width: 220px">
-        <Segmented
-          :model-value="settingsStore.settings.appearance"
-          :options="appearanceOptions"
-          @update:model-value="(v) => patch({ appearance: v })"
-        />
-      </div>
-    </div>
-
-    <div class="setting-row">
-      <div class="setting-meta">
-        <strong>{{ t("settings.language") }}</strong>
-      </div>
-      <div style="width: 220px">
-        <Segmented
-          :model-value="settingsStore.settings.language"
-          :options="languageOptions"
-          @update:model-value="(v) => patch({ language: v })"
-        />
-      </div>
-    </div>
-
-    <div class="setting-row">
-      <div class="setting-meta">
-        <strong>{{ t("settings.deleteStrategy") }}</strong>
-      </div>
-      <div style="width: 220px">
-        <Segmented
-          :model-value="settingsStore.settings.defaultDeleteStrategy"
-          :options="strategyOptions"
-          @update:model-value="(v) => patch({ defaultDeleteStrategy: v })"
-        />
-      </div>
-    </div>
-
-    <div class="setting-row">
-      <div class="setting-meta">
-        <strong>{{ t("settings.keepStrategy") }}</strong>
-      </div>
-      <div style="width: 220px">
-        <Segmented
-          :model-value="settingsStore.settings.defaultKeepStrategy"
-          :options="keepOptions"
-          @update:model-value="(v) => patch({ defaultKeepStrategy: v })"
-        />
-      </div>
-    </div>
-
-    <div class="setting-row">
-      <div class="setting-meta">
-        <strong>{{ t("settings.largeFileMinMb") }}</strong>
-      </div>
-      <input
-        type="number"
-        min="1"
-        class="num-input"
-        style="width: 100px"
-        :value="settingsStore.settings.largeFileMinMb"
-        @change="(e) => patch({ largeFileMinMb: Number((e.target as HTMLInputElement).value) })"
-      />
-    </div>
-
-    <div class="setting-row">
-      <div class="setting-meta">
-        <strong>{{ t("settings.oldFileMinDays") }}</strong>
-      </div>
-      <input
-        type="number"
-        min="0"
-        class="num-input"
-        style="width: 100px"
-        :value="settingsStore.settings.oldFileMinDays"
-        @change="(e) => patch({ oldFileMinDays: Number((e.target as HTMLInputElement).value) })"
-      />
-    </div>
-
-    <div v-for="key in (['devRoots', 'scanRoots', 'customJunkDirs'] as const)" :key="key" class="rail-section">
-      <div class="rail-row">
-        <strong style="font-size: 12.5px">{{ t(`settings.${key}`) }}</strong>
-        <button type="button" class="link-btn" @click="addDir(key)">
-          <Icon name="plus" :size="12" /> {{ t("app.add") }}
-        </button>
-      </div>
-      <div v-if="!settingsStore.settings[key].length" style="font-size: 11px; color: var(--text-muted)">
-        {{ t("deep.rail.noCustomRoots") }}
-      </div>
-      <div v-for="dir in settingsStore.settings[key]" :key="dir" class="root-chip">
-        <span class="mono truncate">{{ dir }}</span>
-        <button type="button" class="link-btn subtle" @click="removeDir(key, dir)">
-          <Icon name="x" :size="12" />
-        </button>
-      </div>
-    </div>
-
-    <div class="rail-section">
-      <div class="rail-row">
-        <div class="setting-meta">
-          <strong>{{ t("settings.whitelist") }}</strong>
-          <span>{{ t("settings.whitelistHint") }}</span>
+  <DialogSheet :open="open" :title="t('settings.title')" max-width="580px" @close="emit('close')">
+    <!-- General -->
+    <div>
+      <div class="group-title">{{ t("settings.sectionGeneral") }}</div>
+      <div class="group-card">
+        <div class="group-row">
+          <div class="group-meta"><strong>{{ t("settings.appearance") }}</strong></div>
+          <div style="width: 240px">
+            <Segmented
+              :model-value="settingsStore.settings.appearance"
+              :options="appearanceOptions"
+              @update:model-value="(v) => patch({ appearance: v })"
+            />
+          </div>
         </div>
-        <button type="button" class="link-btn" @click="addWhite">
-          <Icon name="plus" :size="12" /> {{ t("app.add") }}
-        </button>
-      </div>
-      <div v-if="!settingsStore.settings.whitelist.length" style="font-size: 11px; color: var(--text-muted)">
-        {{ t("settings.whitelistEmpty") }}
-      </div>
-      <div v-for="dir in settingsStore.settings.whitelist" :key="dir" class="root-chip">
-        <span class="mono truncate">{{ dir }}</span>
-        <button type="button" class="link-btn subtle" @click="removeWhite(dir)">
-          <Icon name="x" :size="12" />
-        </button>
+        <div class="group-row">
+          <div class="group-meta"><strong>{{ t("settings.language") }}</strong></div>
+          <div style="width: 240px">
+            <Segmented
+              :model-value="settingsStore.settings.language"
+              :options="languageOptions"
+              @update:model-value="(v) => patch({ language: v })"
+            />
+          </div>
+        </div>
       </div>
     </div>
 
-    <div class="setting-row">
-      <div class="setting-meta">
-        <strong>{{ t("settings.debugLog") }}</strong>
-        <span>{{ t("settings.debugLogDesc") }}</span>
+    <!-- Rules -->
+    <div>
+      <div class="group-title">{{ t("settings.sectionRules") }}</div>
+      <div class="group-card">
+        <div class="group-row">
+          <div class="group-meta"><strong>{{ t("settings.deleteStrategy") }}</strong></div>
+          <div style="width: 220px">
+            <Segmented
+              :model-value="settingsStore.settings.defaultDeleteStrategy"
+              :options="strategyOptions"
+              @update:model-value="(v) => patch({ defaultDeleteStrategy: v })"
+            />
+          </div>
+        </div>
+        <div class="group-row">
+          <div class="group-meta"><strong>{{ t("settings.keepStrategy") }}</strong></div>
+          <div style="width: 260px">
+            <Segmented
+              :model-value="settingsStore.settings.defaultKeepStrategy"
+              :options="keepOptions"
+              @update:model-value="(v) => patch({ defaultKeepStrategy: v })"
+            />
+          </div>
+        </div>
+        <div class="group-row">
+          <div class="group-meta"><strong>{{ t("settings.largeFileMinMb") }}</strong></div>
+          <input
+            type="number"
+            min="1"
+            class="num-input"
+            style="width: 96px"
+            :value="settingsStore.settings.largeFileMinMb"
+            @change="(e) => patch({ largeFileMinMb: Number((e.target as HTMLInputElement).value) })"
+          />
+        </div>
+        <div class="group-row">
+          <div class="group-meta"><strong>{{ t("settings.oldFileMinDays") }}</strong></div>
+          <input
+            type="number"
+            min="0"
+            class="num-input"
+            style="width: 96px"
+            :value="settingsStore.settings.oldFileMinDays"
+            @change="(e) => patch({ oldFileMinDays: Number((e.target as HTMLInputElement).value) })"
+          />
+        </div>
       </div>
-      <Toggle
-        :model-value="settingsStore.settings.debugLog"
-        :label="t('settings.debugLog')"
-        @update:model-value="(v) => patch({ debugLog: v })"
-      />
+    </div>
+
+    <!-- Directories -->
+    <div>
+      <div class="group-title">{{ t("settings.sectionDirs") }}</div>
+      <div class="group-card">
+        <div
+          v-for="key in (['devRoots', 'scanRoots', 'customJunkDirs'] as const)"
+          :key="key"
+          class="group-row"
+          style="flex-direction: column; align-items: stretch; gap: 8px"
+        >
+          <div class="rail-row">
+            <div class="group-meta"><strong>{{ t(`settings.${key}`) }}</strong></div>
+            <button type="button" class="link-btn" @click="addDir(key)">
+              <Icon name="plus" :size="12" />
+              <span>{{ t("app.add") }}</span>
+            </button>
+          </div>
+          <div v-if="!settingsStore.settings[key].length" style="font-size: 11.5px; color: var(--text-muted)">
+            {{ t("deep.rail.noCustomRoots") }}
+          </div>
+          <div v-for="dir in settingsStore.settings[key]" :key="dir" class="root-chip">
+            <Icon name="folder" :size="12" style="color: var(--text-muted); flex-shrink: 0" />
+            <span class="mono truncate" style="flex: 1">{{ dir }}</span>
+            <button type="button" class="link-btn subtle" style="padding: 2px" @click="removeDir(key, dir)">
+              <Icon name="x" :size="12" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Safety -->
+    <div>
+      <div class="group-title">{{ t("settings.sectionSafety") }}</div>
+      <div class="group-card">
+        <div class="group-row" style="flex-direction: column; align-items: stretch; gap: 8px">
+          <div class="rail-row">
+            <div class="group-meta">
+              <strong>{{ t("settings.whitelist") }}</strong>
+              <span>{{ t("settings.whitelistHint") }}</span>
+            </div>
+            <button type="button" class="link-btn" @click="addWhite">
+              <Icon name="plus" :size="12" />
+              <span>{{ t("app.add") }}</span>
+            </button>
+          </div>
+          <div v-if="!settingsStore.settings.whitelist.length" style="font-size: 11.5px; color: var(--text-muted)">
+            {{ t("settings.whitelistEmpty") }}
+          </div>
+          <div v-for="dir in settingsStore.settings.whitelist" :key="dir" class="root-chip">
+            <Icon name="shield" :size="12" style="color: var(--success); flex-shrink: 0" />
+            <span class="mono truncate" style="flex: 1">{{ dir }}</span>
+            <button type="button" class="link-btn subtle" style="padding: 2px" @click="removeWhite(dir)">
+              <Icon name="x" :size="12" />
+            </button>
+          </div>
+        </div>
+
+        <div class="group-row">
+          <div class="group-meta">
+            <strong>{{ t("settings.debugLog") }}</strong>
+            <span>{{ t("settings.debugLogDesc") }}</span>
+          </div>
+          <Toggle
+            :model-value="settingsStore.settings.debugLog"
+            :label="t('settings.debugLog')"
+            @update:model-value="(v) => patch({ debugLog: v })"
+          />
+        </div>
+      </div>
     </div>
 
     <template #footer>

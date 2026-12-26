@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { watch } from "vue";
 import DialogSheet from "../../components/DialogSheet.vue";
+import EmptyState from "../../components/EmptyState.vue";
 import { useSweepStore } from "../../stores/sweep";
 import { formatBytes, formatDateTime } from "../../lib/format";
 import { t } from "../../i18n";
@@ -21,13 +22,16 @@ watch(
 </script>
 
 <template>
-  <DialogSheet :open="open" :title="t('history.title')" max-width="560px" @close="emit('close')">
-    <div v-if="!sweep.history.length" style="text-align: center; padding: 28px 0; color: var(--text-muted)">
-      {{ t("history.empty") }}
-    </div>
+  <DialogSheet :open="open" :title="t('history.title')" max-width="540px" @close="emit('close')">
+    <EmptyState
+      v-if="!sweep.history.length"
+      :title="t('history.empty')"
+      :description="t('quick.idleDesc')"
+      icon="clock"
+    />
     <div v-for="entry in sweep.history" :key="entry.id" class="history-card">
       <div class="rail-row">
-        <span class="mono-num" style="font-weight: 600">
+        <span class="mono-num" style="font-size: 16px; font-weight: 650">
           {{ formatBytes(entry.reclaimedBytes) }}
         </span>
         <span class="mono-num" style="font-size: 11px; color: var(--text-muted)">
@@ -59,7 +63,7 @@ watch(
       >
         {{ t("history.clear") }}
       </button>
-      <button type="button" class="btn" @click="emit('close')">
+      <button type="button" class="btn btn-primary" @click="emit('close')">
         {{ t("app.close") }}
       </button>
     </template>

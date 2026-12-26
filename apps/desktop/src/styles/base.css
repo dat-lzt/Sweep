@@ -18,6 +18,7 @@ body,
   font-size: 13px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
 
@@ -59,9 +60,10 @@ button:disabled {
   white-space: nowrap;
 }
 
+/* Custom ultra-clean scrollbars */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
@@ -79,6 +81,43 @@ button:disabled {
   background: var(--text-muted);
   border: 2px solid transparent;
   background-clip: content-box;
+}
+
+/* Shared enter transitions */
+.fade-slide-enter-active,
+.fade-slide-leave-active {
+  transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+}
+
+.fade-slide-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.fade-slide-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+.modal-pop-enter-active,
+.modal-pop-leave-active {
+  transition: opacity 180ms var(--ease-out);
+}
+
+.modal-pop-enter-active .modal-sheet,
+.modal-pop-leave-active .modal-sheet {
+  transition: transform 200ms var(--ease-out), opacity 180ms var(--ease-out);
+}
+
+.modal-pop-enter-from,
+.modal-pop-leave-to {
+  opacity: 0;
+}
+
+.modal-pop-enter-from .modal-sheet,
+.modal-pop-leave-to .modal-sheet {
+  opacity: 0;
+  transform: scale(0.97) translateY(8px);
 }
 
 @media (prefers-reduced-motion: reduce) {
