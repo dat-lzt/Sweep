@@ -1,4 +1,10 @@
+pub mod apps_service;
 pub mod clean_service;
+pub mod diskmap_service;
+pub mod doctor_service;
 pub mod history_service;
+pub mod optimize_service;
 pub mod report_service;
 pub mod scan_service;
+pub mod startup_service;
+pub mod status_service;

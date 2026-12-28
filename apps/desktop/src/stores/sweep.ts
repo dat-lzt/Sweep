@@ -13,11 +13,13 @@ import {
   type RiskLevel,
   type ScanItem,
   type ScanProgressPayload,
+  type ScanReport,
 } from "@sweep/contracts";
 import * as api from "../lib/api";
 import { t } from "../i18n";
 import { formatError } from "../lib/errors";
 import { formatBytes } from "../lib/format";
+import { formatScanReportMarkdown } from "../lib/markdown";
 import { useSettingsStore } from "./settings";
 
 export type QuickPhase = "idle" | "scanning" | "ready" | "cleaning" | "done";
@@ -75,6 +77,7 @@ export const useSweepStore = defineStore("sweep", () => {
   const quickProgress = ref<ScanProgressPayload | null>(null);
   const cleanProgress = ref<CleanProgressPayload | null>(null);
   const lastCleanDone = ref<CleanDonePayload | null>(null);
+  const skippedSummaryDismissed = ref(false);
 
   const itemsByModule = ref<Record<ModuleId, ScanItem[]>>({
     junk: [],
@@ -84,6 +87,7 @@ export const useSweepStore = defineStore("sweep", () => {
     large: [],
     duplicates: [],
     hygiene: [],
+    ai: [],
   });
   const scannedModules = ref<Set<ModuleId>>(new Set());
   const summaries = ref<Partial<Record<ModuleId, ModuleSummary>>>({});
@@ -202,6 +206,7 @@ export const useSweepStore = defineStore("sweep", () => {
       large: { count: 0, bytes: 0 },
       duplicates: { count: 0, bytes: 0 },
       hygiene: { count: 0, bytes: 0 },
+      ai: { count: 0, bytes: 0 },
     };
     for (const mod of ALL_MODULES) {
       const list = itemsByModule.value[mod];
@@ -233,10 +238,22 @@ export const useSweepStore = defineStore("sweep", () => {
     }
   }
 
+  function isItemUnselectable(item: ScanItem): boolean {
+    return (
+      Boolean(item.readOnly) ||
+      (item.lockedBy?.length ?? 0) > 0 ||
+      Boolean(item.hasActiveSocket)
+    );
+  }
+
+  function dismissSkippedSummary(): void {
+    skippedSummaryDismissed.value = true;
+  }
+
   function toggleItem(itemId: string): void {
     const modItems = currentModuleItems.value;
     const item = modItems.find((i) => i.id === itemId);
-    if (!item) return;
+    if (!item || isItemUnselectable(item)) return;
 
     if (!item.selected && item.module === "duplicates" && item.groupId) {
       const peers = modItems.filter((i) => i.groupId === item.groupId);
@@ -264,7 +281,7 @@ export const useSweepStore = defineStore("sweep", () => {
         for (const item of groupItems) {
           if (item.id === keep.id) {
             item.selected = false;
-          } else if (visibleIds.has(item.id)) {
+          } else if (visibleIds.has(item.id) && !isItemUnselectable(item)) {
             item.selected = true;
           }
         }
@@ -272,7 +289,7 @@ export const useSweepStore = defineStore("sweep", () => {
       return;
     }
     for (const item of currentModuleItems.value) {
-      if (visibleIds.has(item.id)) {
+      if (visibleIds.has(item.id) && !isItemUnselectable(item)) {
         item.selected = true;
       }
     }
@@ -311,7 +328,13 @@ export const useSweepStore = defineStore("sweep", () => {
 
     await api.onScanItemBatch((payload) => {
       if (payload.generationId !== activeScanGen.value) return;
-      itemsByModule.value[payload.module].push(...payload.items);
+      const sanitized = payload.items.map((item) => {
+        if (payload.module === "ai" || item.module === "ai" || isItemUnselectable(item)) {
+          return { ...item, selected: false };
+        }
+        return item;
+      });
+      itemsByModule.value[payload.module].push(...sanitized);
     });
 
     await api.onScanDone((payload) => {
@@ -344,6 +367,7 @@ export const useSweepStore = defineStore("sweep", () => {
       if (payload.generationId !== activeCleanGen.value) return;
       cleaning.value = false;
       lastCleanDone.value = payload;
+      skippedSummaryDismissed.value = false;
       if (mode.value === "quick") {
         quickPhase.value = "done";
       } else {
@@ -368,6 +392,7 @@ export const useSweepStore = defineStore("sweep", () => {
     clearModule("junk");
     quickProgress.value = null;
     lastCleanDone.value = null;
+    skippedSummaryDismissed.value = false;
     scanning.value = true;
     quickPhase.value = "scanning";
     if (!api.inTauri()) {
@@ -393,6 +418,8 @@ export const useSweepStore = defineStore("sweep", () => {
       clearModule(m);
     }
     quickProgress.value = null;
+    lastCleanDone.value = null;
+    skippedSummaryDismissed.value = false;
     scanning.value = true;
     if (!api.inTauri()) {
       scanning.value = false;
@@ -420,6 +447,8 @@ export const useSweepStore = defineStore("sweep", () => {
     const gen = nextGen();
     activeCleanGen.value = gen;
     cleanProgress.value = null;
+    lastCleanDone.value = null;
+    skippedSummaryDismissed.value = false;
     cleaning.value = true;
     quickPhase.value = "cleaning";
     try {
@@ -487,6 +516,8 @@ export const useSweepStore = defineStore("sweep", () => {
     const gen = nextGen();
     activeCleanGen.value = gen;
     cleanProgress.value = null;
+    lastCleanDone.value = null;
+    skippedSummaryDismissed.value = false;
     cleaning.value = true;
     try {
       await api.cleanStart({
@@ -520,9 +551,7 @@ export const useSweepStore = defineStore("sweep", () => {
     }
   }
 
-  async function exportCurrentReport(): Promise<void> {
-    const savePath = await api.pickReportSavePath();
-    if (!savePath) return;
+  function buildCurrentReport(): ScanReport {
     const settingsStore = useSettingsStore();
     const allItems: ScanItem[] = ALL_MODULES.flatMap((m) => itemsByModule.value[m]);
     const listSummaries: ModuleSummary[] = ALL_MODULES.map(
@@ -537,16 +566,43 @@ export const useSweepStore = defineStore("sweep", () => {
             .reduce((a, b) => a + b.sizeBytes, 0),
         },
     );
+    return {
+      generatedAtMs: Date.now(),
+      mode: mode.value,
+      version: settingsStore.info?.version ?? "0.1.0",
+      os: settingsStore.info?.os ?? "unknown",
+      summaries: listSummaries,
+      items: allItems,
+    };
+  }
+
+  async function exportCurrentReport(): Promise<void> {
+    const savePath = await api.pickReportSavePath();
+    if (!savePath) return;
     try {
-      await api.exportReport(savePath, {
-        generatedAtMs: Date.now(),
-        mode: mode.value,
-        version: settingsStore.info?.version ?? "0.1.0",
-        os: settingsStore.info?.os ?? "unknown",
-        summaries: listSummaries,
-        items: allItems,
-      });
+      await api.exportReport(savePath, buildCurrentReport());
       showToast(t("deep.toast.reportSaved"));
+    } catch (err) {
+      showToast(formatError(err));
+    }
+  }
+
+  async function exportCurrentMarkdownReport(): Promise<void> {
+    const savePath = await api.pickMarkdownReportSavePath();
+    if (!savePath) return;
+    try {
+      await api.exportMarkdownReport(savePath, buildCurrentReport());
+      showToast(t("deep.toast.markdownExported"));
+    } catch (err) {
+      showToast(formatError(err));
+    }
+  }
+
+  async function copyCurrentMarkdownReport(): Promise<void> {
+    try {
+      const md = formatScanReportMarkdown(buildCurrentReport(), (key) => t(key));
+      await navigator.clipboard.writeText(md);
+      showToast(t("deep.toast.markdownCopied"));
     } catch (err) {
       showToast(formatError(err));
     }
@@ -578,6 +634,7 @@ export const useSweepStore = defineStore("sweep", () => {
     quickProgress,
     cleanProgress,
     lastCleanDone,
+    skippedSummaryDismissed,
     itemsByModule,
     scannedModules,
     summaries,
@@ -599,6 +656,8 @@ export const useSweepStore = defineStore("sweep", () => {
     setMode,
     jumpToDeepJunk,
     applyKeepStrategy,
+    isItemUnselectable,
+    dismissSkippedSummary,
     toggleItem,
     selectAllVisible,
     deselectAllVisible,
@@ -612,6 +671,8 @@ export const useSweepStore = defineStore("sweep", () => {
     cancelActiveClean,
     whitelistAndRemove,
     exportCurrentReport,
+    exportCurrentMarkdownReport,
+    copyCurrentMarkdownReport,
     refreshHistory,
     clearAllHistory,
     hydrateFromSettings,

@@ -43,3 +43,13 @@ pub fn open_trash() -> Result<(), SweepError> {
 pub fn export_report(path: String, report: ScanReport) -> Result<(), SweepError> {
     report_service::export_report(&path, &report)
 }
+
+#[tauri::command]
+pub fn export_markdown_report(path: String, report: ScanReport) -> Result<(), SweepError> {
+    report_service::export_markdown_report(&path, &report)
+}
+
+#[tauri::command]
+pub fn export_text_file(path: String, content: String) -> Result<(), SweepError> {
+    report_service::export_text_file(&path, &content)
+}

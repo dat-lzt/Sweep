@@ -19,10 +19,11 @@ pub enum ModuleId {
     Large,
     Duplicates,
     Hygiene,
+    Ai,
 }
 
 impl ModuleId {
-    pub const ALL: [ModuleId; 7] = [
+    pub const ALL: [ModuleId; 8] = [
         ModuleId::Junk,
         ModuleId::Trash,
         ModuleId::Dev,
@@ -30,6 +31,7 @@ impl ModuleId {
         ModuleId::Large,
         ModuleId::Duplicates,
         ModuleId::Hygiene,
+        ModuleId::Ai,
     ];
 
     pub fn as_str(&self) -> &'static str {
@@ -41,6 +43,7 @@ impl ModuleId {
             ModuleId::Large => "large",
             ModuleId::Duplicates => "duplicates",
             ModuleId::Hygiene => "hygiene",
+            ModuleId::Ai => "ai",
         }
     }
 }
@@ -112,6 +115,24 @@ pub struct ScanItem {
     pub project_root: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub idle_days: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logical_size_bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub locked_by: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub has_active_socket: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_only: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skip_reason_key: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkippedAppSummary {
+    pub app_name: String,
+    pub item_count: usize,
+    pub total_bytes: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -248,6 +269,8 @@ pub struct CleanDonePayload {
     pub skipped_count: usize,
     pub failed_count: usize,
     pub history_id: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped_by_app: Vec<SkippedAppSummary>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -278,4 +301,100 @@ pub enum OsKind {
     MacOs,
     Windows,
     Linux,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn module_id_ai_serializes_lowercase_and_in_all() {
+        assert_eq!(ModuleId::ALL.len(), 8);
+        assert!(ModuleId::ALL.contains(&ModuleId::Ai));
+        assert_eq!(ModuleId::Ai.as_str(), "ai");
+        assert_eq!(serde_json::to_string(&ModuleId::Ai).unwrap(), "\"ai\"");
+        assert_eq!(serde_json::from_str::<ModuleId>("\"ai\"").unwrap(), ModuleId::Ai);
+    }
+
+    #[test]
+    fn optional_scan_and_clean_fields_omit_when_empty_and_use_camelcase() {
+        let minimal_item = ScanItem {
+            id: "1".into(),
+            module: ModuleId::Ai,
+            category: "ai_temp".into(),
+            name: "tmp".into(),
+            path: "/tmp/ai".into(),
+            size_bytes: 100,
+            modified_ms: 0,
+            risk: RiskLevel::Safe,
+            selected: false,
+            is_dir: true,
+            is_symlink: false,
+            description_key: "desc.aiTemp".into(),
+            app_name: None,
+            bundle_id: None,
+            confidence: None,
+            group_id: None,
+            is_keep_candidate: None,
+            project_root: None,
+            idle_days: None,
+            logical_size_bytes: None,
+            locked_by: Vec::new(),
+            has_active_socket: None,
+            read_only: None,
+            skip_reason_key: None,
+        };
+        let min_json = serde_json::to_value(&minimal_item).unwrap();
+        assert!(min_json.get("logicalSizeBytes").is_none());
+        assert!(min_json.get("lockedBy").is_none());
+        assert!(min_json.get("hasActiveSocket").is_none());
+        assert!(min_json.get("readOnly").is_none());
+        assert!(min_json.get("skipReasonKey").is_none());
+
+        let populated_item = ScanItem {
+            logical_size_bytes: Some(4096),
+            locked_by: vec!["Cursor".into()],
+            has_active_socket: Some(true),
+            read_only: Some(true),
+            skip_reason_key: Some("skip.activeSocket".into()),
+            ..minimal_item
+        };
+        let pop_json = serde_json::to_value(&populated_item).unwrap();
+        assert_eq!(pop_json["logicalSizeBytes"], 4096);
+        assert_eq!(pop_json["lockedBy"], serde_json::json!(["Cursor"]));
+        assert_eq!(pop_json["hasActiveSocket"], true);
+        assert_eq!(pop_json["readOnly"], true);
+        assert_eq!(pop_json["skipReasonKey"], "skip.activeSocket");
+
+        let minimal_done = CleanDonePayload {
+            generation_id: 1,
+            cancelled: false,
+            reclaimed_bytes: 0,
+            cleaned_count: 0,
+            skipped_count: 0,
+            failed_count: 0,
+            history_id: "h-1".into(),
+            skipped_by_app: Vec::new(),
+        };
+        let min_done_json = serde_json::to_value(&minimal_done).unwrap();
+        assert!(min_done_json.get("skippedByApp").is_none());
+
+        let populated_done = CleanDonePayload {
+            skipped_by_app: vec![SkippedAppSummary {
+                app_name: "Chrome".into(),
+                item_count: 2,
+                total_bytes: 2048,
+            }],
+            ..minimal_done
+        };
+        let pop_done_json = serde_json::to_value(&populated_done).unwrap();
+        assert_eq!(
+            pop_done_json["skippedByApp"],
+            serde_json::json!([{
+                "appName": "Chrome",
+                "itemCount": 2,
+                "totalBytes": 2048
+            }])
+        );
+    }
 }

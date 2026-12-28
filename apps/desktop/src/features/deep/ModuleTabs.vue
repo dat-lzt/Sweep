@@ -16,6 +16,7 @@ const modules: Array<{ id: ModuleId; icon: IconName }> = [
   { id: "large", icon: "archive" },
   { id: "duplicates", icon: "copy" },
   { id: "hygiene", icon: "hygiene" },
+  { id: "ai", icon: "ai" },
 ];
 
 const totalReviewBytes = computed(() =>

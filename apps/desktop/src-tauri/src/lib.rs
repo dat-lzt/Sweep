@@ -1,7 +1,15 @@
 use std::sync::Arc;
 
+use tauri::Manager;
+
+use crate::services::apps_service::AppsService;
 use crate::services::clean_service::CleanService;
+use crate::services::diskmap_service::DiskMapService;
+use crate::services::doctor_service::DoctorService;
+use crate::services::optimize_service::OptimizeService;
 use crate::services::scan_service::ScanService;
+use crate::services::startup_service::StartupService;
+use crate::services::status_service::StatusService;
 
 pub mod commands;
 pub mod domain;
@@ -36,15 +44,48 @@ fn set_dock_icon() {
 pub fn run() {
     let scan_service = Arc::new(ScanService::new());
     let clean_service = Arc::new(CleanService::new());
+    let apps_service = Arc::new(AppsService::new());
+    let startup_service = Arc::new(StartupService::new());
+    let diskmap_service = Arc::new(DiskMapService::new());
+    let optimize_service = Arc::new(OptimizeService::new());
+    let status_service = Arc::new(StatusService::new());
+    let doctor_service = Arc::new(DoctorService::new());
+    let tray_state = infra::tray::TrayState::default();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(scan_service)
         .manage(clean_service)
-        .setup(|_app| {
+        .manage(apps_service)
+        .manage(startup_service)
+        .manage(diskmap_service)
+        .manage(optimize_service)
+        .manage(status_service)
+        .manage(doctor_service)
+        .manage(tray_state)
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" {
+                    let keep_resident = window
+                        .app_handle()
+                        .try_state::<infra::tray::TrayState>()
+                        .is_some_and(|state| infra::tray::should_hide_on_close(state.is_enabled()));
+                    if keep_resident {
+                        api.prevent_close();
+                        let _ = window.hide();
+                    }
+                }
+            }
+        })
+        .setup(|app| {
             #[cfg(target_os = "macos")]
             set_dock_icon();
+            let adapter = infra::platform::current_adapter();
+            let settings = infra::settings_store::load(&adapter.data_dir());
+            if settings.tray_enabled {
+                let _ = infra::tray::apply_tray_config(app.handle(), &settings);
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -62,7 +103,30 @@ pub fn run() {
             commands::system::reveal_path,
             commands::system::open_trash,
             commands::system::export_report,
+            commands::system::export_markdown_report,
+            commands::system::export_text_file,
             commands::system::system_info,
+            commands::capabilities::get_capabilities,
+            commands::capabilities::open_system_settings,
+            commands::apps::apps_list,
+            commands::apps::apps_inspect_drop,
+            commands::apps::apps_residuals,
+            commands::apps::apps_uninstall,
+            commands::startup::startup_list,
+            commands::startup::startup_set_enabled,
+            commands::startup::startup_remove_orphan,
+            commands::diskmap::diskmap_scan_start,
+            commands::diskmap::diskmap_scan_cancel,
+            commands::diskmap::diskmap_trash_items,
+            commands::diskmap::diskmap_largest_files,
+            commands::optimize::optimize_list_tasks,
+            commands::optimize::optimize_run,
+            commands::status::status_snapshot,
+            commands::status::status_list_processes,
+            commands::status::status_list_stale_dev_processes,
+            commands::status::status_kill_process,
+            commands::status::tray_set_config,
+            commands::doctor::doctor_generate_report,
         ])
         .run(tauri::generate_context!())
         .expect("Failed to run Sweep application");

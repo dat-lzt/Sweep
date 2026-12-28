@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -9,12 +9,16 @@ use crate::domain::history::{CleanHistoryEntry, CleanHistoryItem};
 use crate::domain::path_guard::{
     check_path, is_same_or_child, normalize_path_str, GuardDecision, PathContext,
 };
+use crate::domain::rules::process_locks::{match_locked_apps, RunningProcessInfo};
 use crate::domain::settings::SettingsV1;
 use crate::domain::types::{
     CleanDonePayload, CleanItemResult, CleanItemStatus, CleanProgressPayload, CleanStartRequest,
-    DeleteStrategy, Mode, ModuleId, RiskLevel,
+    DeleteStrategy, Mode, ModuleId, RiskLevel, SkippedAppSummary,
 };
-use crate::infra::fs_safe::{is_symlink, remove_symlink_only, set_low_priority, symlink_target_exists};
+use crate::infra::fs_safe::{
+    dir_has_active_socket, is_symlink, remove_symlink_only, set_low_priority,
+    symlink_target_exists,
+};
 use crate::infra::history_store::{self, DEFAULT_MAX_HISTORY};
 use crate::infra::logger;
 use crate::infra::platform::PlatformAdapter;
@@ -69,7 +73,7 @@ impl CleanService {
         cancel: Arc<AtomicBool>,
         adapter: &dyn PlatformAdapter,
         settings: &SettingsV1,
-        running_exes: &[String],
+        running_procs: &[RunningProcessInfo],
         mut on_progress: FP,
     ) -> CleanDonePayload
     where
@@ -110,6 +114,7 @@ impl CleanService {
                 skipped_count: 0,
                 failed_count: req.item_ids.len(),
                 history_id,
+                skipped_by_app: Vec::new(),
             };
         };
 
@@ -119,9 +124,10 @@ impl CleanService {
             whitelist: settings.whitelist.clone(),
         };
         let is_win = guard.is_windows();
-        let norm_exes: Vec<String> = running_exes
+        let norm_exes: Vec<String> = running_procs
             .iter()
-            .map(|exe| normalize_path_str(exe, is_win))
+            .filter(|proc_info| !proc_info.exe_path.is_empty())
+            .map(|proc_info| normalize_path_str(&proc_info.exe_path, is_win))
             .collect();
 
         // Deduplicate requested IDs preserving order.
@@ -150,6 +156,7 @@ impl CleanService {
         let mut cleaned_count = 0usize;
         let mut skipped_count = 0usize;
         let mut failed_count = 0usize;
+        let mut skipped_by_app_map: BTreeMap<String, (usize, u64)> = BTreeMap::new();
         let mut history_items: Vec<CleanHistoryItem> = Vec::new();
 
         for (idx, id) in ordered_ids.into_iter().enumerate() {
@@ -186,14 +193,16 @@ impl CleanService {
                 continue;
             };
 
-            let item_strategy = if item.module == ModuleId::Trash {
+            let item_strategy = if req.mode != Mode::Quick && item.module == ModuleId::Trash {
                 // Items already inside Trash/Recycle Bin must be removed directly.
                 DeleteStrategy::Permanent
             } else {
                 effective_strategy
             };
 
-            let result = if req.mode == Mode::Quick && item.risk != RiskLevel::Safe {
+            let quick_blocked = req.mode == Mode::Quick
+                && (item.risk != RiskLevel::Safe || item.module != ModuleId::Junk);
+            let result = if quick_blocked || item.read_only == Some(true) {
                 skipped_count += 1;
                 CleanItemResult {
                     id: item.id.clone(),
@@ -239,10 +248,15 @@ impl CleanService {
                     }
                     GuardDecision::Allowed => {
                         let norm_target = normalize_path_str(&item.path, is_win);
-                        let in_use = norm_exes
+                        let exe_in_use = norm_exes
                             .iter()
                             .any(|exe| is_same_or_child(&norm_target, exe, is_win));
-                        if in_use {
+                        let locked_apps = if exe_in_use {
+                            Vec::new()
+                        } else {
+                            match_locked_apps(&item.path, running_procs, item.module, is_win)
+                        };
+                        if exe_in_use {
                             skipped_count += 1;
                             CleanItemResult {
                                 id: item.id.clone(),
@@ -253,6 +267,42 @@ impl CleanService {
                                 strategy_used: item_strategy,
                                 reclaimed_bytes: 0,
                                 error: Some(SweepError::in_use(Some(item.module), &item.path)),
+                            }
+                        } else if let Some(primary_app) =
+                            record_skipped_app(&mut skipped_by_app_map, &locked_apps, item.size_bytes)
+                        {
+                            skipped_count += 1;
+                            CleanItemResult {
+                                id: item.id.clone(),
+                                module: item.module,
+                                path: item.path.clone(),
+                                name: item.name.clone(),
+                                status: CleanItemStatus::Skipped,
+                                strategy_used: item_strategy,
+                                reclaimed_bytes: 0,
+                                error: Some(SweepError::new(
+                                    ErrorCode::InUse,
+                                    Some(item.module),
+                                    Some(primary_app),
+                                    true,
+                                )),
+                            }
+                        } else if !sym && path.is_dir() && dir_has_active_socket(path) {
+                            skipped_count += 1;
+                            CleanItemResult {
+                                id: item.id.clone(),
+                                module: item.module,
+                                path: item.path.clone(),
+                                name: item.name.clone(),
+                                status: CleanItemStatus::Skipped,
+                                strategy_used: item_strategy,
+                                reclaimed_bytes: 0,
+                                error: Some(SweepError::new(
+                                    ErrorCode::InUse,
+                                    Some(item.module),
+                                    Some("active_socket".to_string()),
+                                    true,
+                                )),
                             }
                         } else {
                             let op_res = if sym && item.module == ModuleId::Hygiene {
@@ -347,6 +397,84 @@ impl CleanService {
             skipped_count,
             failed_count,
             history_id,
+            skipped_by_app: finalize_skipped_by_app(skipped_by_app_map),
         }
+    }
+}
+
+fn record_skipped_app(
+    map: &mut BTreeMap<String, (usize, u64)>,
+    locked_apps: &[&str],
+    size_bytes: u64,
+) -> Option<String> {
+    let primary = *locked_apps.first()?;
+    let entry = map.entry(primary.to_string()).or_insert((0, 0));
+    entry.0 += 1;
+    entry.1 = entry.1.saturating_add(size_bytes);
+    Some(primary.to_string())
+}
+
+fn finalize_skipped_by_app(map: BTreeMap<String, (usize, u64)>) -> Vec<SkippedAppSummary> {
+    let mut out: Vec<SkippedAppSummary> = map
+        .into_iter()
+        .map(|(app_name, (item_count, total_bytes))| SkippedAppSummary {
+            app_name,
+            item_count,
+            total_bytes,
+        })
+        .collect();
+    out.sort_by(|a, b| {
+        b.total_bytes
+            .cmp(&a.total_bytes)
+            .then_with(|| a.app_name.cmp(&b.app_name))
+    });
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn aggregate_skipped_by_app_attributes_primary_only_and_sorts_deterministically() {
+        let mut map = BTreeMap::new();
+        assert_eq!(
+            record_skipped_app(&mut map, &["Chrome", "Chrome Canary"], 400),
+            Some("Chrome".to_string())
+        );
+        assert_eq!(record_skipped_app(&mut map, &[], 999), None);
+        assert_eq!(
+            record_skipped_app(&mut map, &["Cursor", "Claude"], 600),
+            Some("Cursor".to_string())
+        );
+        assert_eq!(
+            record_skipped_app(&mut map, &["Claude"], 600),
+            Some("Claude".to_string())
+        );
+        assert_eq!(
+            record_skipped_app(&mut map, &["Chrome"], 100),
+            Some("Chrome".to_string())
+        );
+
+        assert_eq!(
+            finalize_skipped_by_app(map),
+            vec![
+                SkippedAppSummary {
+                    app_name: "Claude".into(),
+                    item_count: 1,
+                    total_bytes: 600,
+                },
+                SkippedAppSummary {
+                    app_name: "Cursor".into(),
+                    item_count: 1,
+                    total_bytes: 600,
+                },
+                SkippedAppSummary {
+                    app_name: "Chrome".into(),
+                    item_count: 2,
+                    total_bytes: 500,
+                },
+            ]
+        );
     }
 }

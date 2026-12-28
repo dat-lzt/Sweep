@@ -1,20 +1,40 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import type { Appearance, DeleteStrategy, KeepStrategy, Language } from "@sweep/contracts";
+import { computed, ref, watch } from "vue";
+import {
+  isSweepError,
+  type Appearance,
+  type DeleteStrategy,
+  type KeepStrategy,
+  type Language,
+  type TrayConfig,
+} from "@sweep/contracts";
 import DialogSheet from "../../components/DialogSheet.vue";
 import Segmented from "../../components/Segmented.vue";
 import Toggle from "../../components/Toggle.vue";
 import Icon from "../../components/Icon.vue";
 import { useSettingsStore } from "../../stores/settings";
 import { useSweepStore } from "../../stores/sweep";
+import { formatError } from "../../lib/errors";
 import * as api from "../../lib/api";
 import { t } from "../../i18n";
 
-defineProps<{ open: boolean }>();
+const props = defineProps<{ open: boolean }>();
 const emit = defineEmits<{ (e: "close"): void }>();
 
 const settingsStore = useSettingsStore();
 const sweep = useSweepStore();
+
+const whitelistInput = ref("");
+const whitelistError = ref<string | null>(null);
+
+watch(
+  () => props.open,
+  (isOpen) => {
+    if (!isOpen) {
+      whitelistError.value = null;
+    }
+  },
+);
 
 const appearanceOptions = computed(() => [
   { value: "dark" as Appearance, label: t("settings.appearanceDark") },
@@ -45,6 +65,25 @@ async function patch(data: Parameters<typeof settingsStore.update>[0]): Promise<
   sweep.showToast(t("settings.saved"));
 }
 
+async function patchTray(data: Partial<TrayConfig>): Promise<void> {
+  const current = settingsStore.settings;
+  const trayEnabled = data.trayEnabled ?? current.trayEnabled;
+  const next: TrayConfig = {
+    trayEnabled,
+    trayShowMetrics: data.trayShowMetrics ?? current.trayShowMetrics,
+    trayHideDockIcon: trayEnabled
+      ? (data.trayHideDockIcon ?? current.trayHideDockIcon)
+      : false,
+    trafficTrackingEnabled: data.trafficTrackingEnabled ?? current.trafficTrackingEnabled,
+  };
+  try {
+    await settingsStore.applyTrayConfig(next);
+    sweep.showToast(t("settings.saved"));
+  } catch (err) {
+    sweep.showToast(formatError(err));
+  }
+}
+
 async function addDir(key: "devRoots" | "scanRoots" | "customJunkDirs"): Promise<void> {
   const dir = await api.pickDirectory();
   if (!dir) return;
@@ -55,11 +94,38 @@ async function removeDir(key: "devRoots" | "scanRoots" | "customJunkDirs", dir: 
   await patch({ [key]: settingsStore.settings[key].filter((d) => d !== dir) });
 }
 
+function handleWhitelistError(err: unknown): void {
+  if (isSweepError(err) && err.code === "SETTINGS_INVALID") {
+    whitelistError.value = t("settings.whitelistInvalid");
+  } else {
+    whitelistError.value = formatError(err);
+  }
+}
+
+async function addWhiteFromInput(event?: KeyboardEvent): Promise<void> {
+  if (event?.isComposing) return;
+  const value = whitelistInput.value.trim();
+  if (!value) return;
+  whitelistError.value = null;
+  try {
+    await settingsStore.addWhitelistPath(value);
+    whitelistInput.value = "";
+    sweep.showToast(t("settings.saved"));
+  } catch (err) {
+    handleWhitelistError(err);
+  }
+}
+
 async function addWhite(): Promise<void> {
-  const dir = await api.pickDirectory();
-  if (!dir) return;
-  await settingsStore.addWhitelistPath(dir);
-  sweep.showToast(t("settings.saved"));
+  try {
+    const dir = await api.pickDirectory();
+    if (!dir) return;
+    whitelistError.value = null;
+    await settingsStore.addWhitelistPath(dir);
+    sweep.showToast(t("settings.saved"));
+  } catch (err) {
+    handleWhitelistError(err);
+  }
 }
 
 async function removeWhite(dir: string): Promise<void> {
@@ -67,9 +133,13 @@ async function removeWhite(dir: string): Promise<void> {
 }
 
 async function resetAll(): Promise<void> {
-  await settingsStore.reset();
-  sweep.hydrateFromSettings();
-  sweep.showToast(t("settings.saved"));
+  try {
+    await settingsStore.reset();
+    sweep.hydrateFromSettings();
+    sweep.showToast(t("settings.saved"));
+  } catch (err) {
+    sweep.showToast(formatError(err));
+  }
 }
 </script>
 
@@ -203,11 +273,36 @@ async function resetAll(): Promise<void> {
             <div class="group-meta">
               <strong>{{ t("settings.whitelist") }}</strong>
               <span>{{ t("settings.whitelistHint") }}</span>
+              <span class="whitelist-wildcard-hint">{{ t("settings.whitelistWildcardHint") }}</span>
             </div>
-            <button type="button" class="link-btn" @click="addWhite">
+            <button type="button" class="link-btn" style="flex-shrink: 0" @click="addWhite">
+              <Icon name="folder" :size="12" />
+              <span>{{ t("app.pickFolder") }}</span>
+            </button>
+          </div>
+          <div class="whitelist-input-row">
+            <input
+              v-model="whitelistInput"
+              type="text"
+              class="text-input mono"
+              :placeholder="t('settings.whitelistPlaceholder')"
+              :aria-label="t('settings.whitelist')"
+              :aria-invalid="Boolean(whitelistError)"
+              @input="whitelistError = null"
+              @keydown.enter.prevent="addWhiteFromInput($event)"
+            />
+            <button
+              type="button"
+              class="btn whitelist-add-btn"
+              :disabled="!whitelistInput.trim()"
+              @click="addWhiteFromInput()"
+            >
               <Icon name="plus" :size="12" />
               <span>{{ t("app.add") }}</span>
             </button>
+          </div>
+          <div v-if="whitelistError" class="whitelist-error" role="alert">
+            {{ whitelistError }}
           </div>
           <div v-if="!settingsStore.settings.whitelist.length" style="font-size: 11.5px; color: var(--text-muted)">
             {{ t("settings.whitelistEmpty") }}
@@ -236,6 +331,60 @@ async function resetAll(): Promise<void> {
             :model-value="settingsStore.settings.debugLog"
             :label="t('settings.debugLog')"
             @update:model-value="(v) => patch({ debugLog: v })"
+          />
+        </div>
+      </div>
+    </div>
+
+    <!-- Tray & Traffic -->
+    <div>
+      <div class="group-title">{{ t("settings.sectionTray") }}</div>
+      <div class="group-card">
+        <div class="group-row">
+          <div class="group-meta">
+            <strong>{{ t("settings.trayEnabled") }}</strong>
+            <span>{{ t("settings.trayEnabledDesc") }}</span>
+          </div>
+          <Toggle
+            :model-value="settingsStore.settings.trayEnabled"
+            :label="t('settings.trayEnabled')"
+            @update:model-value="(v) => patchTray({ trayEnabled: v })"
+          />
+        </div>
+
+        <div class="group-row">
+          <div class="group-meta">
+            <strong>{{ t("settings.trayShowMetrics") }}</strong>
+          </div>
+          <Toggle
+            :model-value="settingsStore.settings.trayShowMetrics"
+            :disabled="!settingsStore.settings.trayEnabled"
+            :label="t('settings.trayShowMetrics')"
+            @update:model-value="(v) => patchTray({ trayShowMetrics: v })"
+          />
+        </div>
+
+        <div v-if="settingsStore.info?.os === 'macos'" class="group-row">
+          <div class="group-meta">
+            <strong>{{ t("settings.trayHideDockIcon") }}</strong>
+          </div>
+          <Toggle
+            :model-value="settingsStore.settings.trayHideDockIcon"
+            :disabled="!settingsStore.settings.trayEnabled"
+            :label="t('settings.trayHideDockIcon')"
+            @update:model-value="(v) => patchTray({ trayHideDockIcon: v })"
+          />
+        </div>
+
+        <div class="group-row">
+          <div class="group-meta">
+            <strong>{{ t("settings.trafficTracking") }}</strong>
+            <span>{{ t("settings.trafficTrackingDesc") }}</span>
+          </div>
+          <Toggle
+            :model-value="settingsStore.settings.trafficTrackingEnabled"
+            :label="t('settings.trafficTracking')"
+            @update:model-value="(v) => patchTray({ trafficTrackingEnabled: v })"
           />
         </div>
       </div>

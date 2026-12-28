@@ -2,6 +2,7 @@
 defineProps<{
   percent?: number | null;
   indeterminate?: boolean;
+  danger?: boolean;
 }>();
 </script>
 
@@ -9,7 +10,7 @@ defineProps<{
   <div class="progress-track" role="progressbar">
     <div
       class="progress-fill"
-      :class="{ indeterminate }"
+      :class="{ indeterminate, danger }"
       :style="indeterminate ? undefined : { width: `${Math.min(100, Math.max(0, percent ?? 0))}%` }"
     />
   </div>

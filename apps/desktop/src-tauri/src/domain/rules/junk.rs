@@ -57,9 +57,11 @@ pub const BROWSER_CACHE_DIRS: &[&str] = &[
     "GPUCache",
     "GrShaderCache",
     "ShaderCache",
-    "Service Worker/CacheStorage",
     "cache2/entries",
 ];
+
+/// Caution browser cache directory leaf names that may require re-caching offline data.
+pub const BROWSER_CAUTION_CACHE_DIRS: &[&str] = &["Service Worker/CacheStorage"];
 
 pub fn rule_for_category(category: &str) -> JunkRule {
     match category {
@@ -77,6 +79,16 @@ pub fn rule_for_category(category: &str) -> JunkRule {
             category: "browser_cache",
             description_key: "desc.browserCache",
             risk: RiskLevel::Safe,
+        },
+        "browser_service_worker" => JunkRule {
+            category: "browser_service_worker",
+            description_key: "desc.browserServiceWorker",
+            risk: RiskLevel::Caution,
+        },
+        "app_updater_cache" => JunkRule {
+            category: "app_updater_cache",
+            description_key: "desc.appUpdaterCache",
+            risk: RiskLevel::Caution,
         },
         "logs" => JunkRule {
             category: "logs",
@@ -119,5 +131,27 @@ mod tests {
     fn custom_junk_defaults_to_caution() {
         assert_eq!(rule_for_category("browser_cache").risk, RiskLevel::Safe);
         assert_eq!(rule_for_category("custom_junk").risk, RiskLevel::Caution);
+    }
+
+    #[test]
+    fn service_worker_cache_moved_to_caution_rules() {
+        assert!(!BROWSER_CACHE_DIRS.contains(&"Service Worker/CacheStorage"));
+        assert!(BROWSER_CAUTION_CACHE_DIRS.contains(&"Service Worker/CacheStorage"));
+        assert_eq!(
+            rule_for_category("browser_service_worker").risk,
+            RiskLevel::Caution
+        );
+        assert_eq!(
+            rule_for_category("browser_service_worker").description_key,
+            "desc.browserServiceWorker"
+        );
+        assert_eq!(
+            rule_for_category("app_updater_cache").risk,
+            RiskLevel::Caution
+        );
+        assert_eq!(
+            rule_for_category("app_updater_cache").description_key,
+            "desc.appUpdaterCache"
+        );
     }
 }

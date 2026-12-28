@@ -118,3 +118,96 @@ pub fn stable_item_id(module: ModuleId, path: &str) -> String {
     hasher.update(path.as_bytes());
     hasher.finalize().to_hex()[..16].to_string()
 }
+
+#[cfg(unix)]
+pub fn dir_has_active_socket(path: &Path) -> bool {
+    use std::os::unix::fs::FileTypeExt;
+    use walkdir::WalkDir;
+
+    const MAX_SOCKET_SCAN_ENTRIES: usize = 2000;
+
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return false;
+    };
+    let file_type = meta.file_type();
+    if file_type.is_symlink() {
+        return false;
+    }
+    if !file_type.is_dir() {
+        return file_type.is_socket();
+    }
+
+    for entry in WalkDir::new(path)
+        .follow_links(false)
+        .max_depth(2)
+        .into_iter()
+        .take(MAX_SOCKET_SCAN_ENTRIES)
+        .flatten()
+    {
+        if entry.file_type().is_socket() {
+            return true;
+        }
+    }
+    false
+}
+
+#[cfg(not(unix))]
+pub fn dir_has_active_socket(_path: &Path) -> bool {
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    #[cfg(unix)]
+    use super::dir_has_active_socket;
+
+    #[cfg(unix)]
+    #[test]
+    fn detects_bound_unix_socket_in_dir() {
+        use std::os::unix::net::UnixListener;
+
+        let dir = tempfile::tempdir().unwrap();
+        let sock_path = dir.path().join("SingletonSocket");
+        let _listener = UnixListener::bind(&sock_path).unwrap();
+        assert!(dir_has_active_socket(dir.path()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn returns_false_for_regular_files_only() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("data.bin"), b"hello").unwrap();
+        assert!(!dir_has_active_socket(dir.path()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ignores_socket_beyond_max_depth_two() {
+        use std::os::unix::net::UnixListener;
+
+        let dir = tempfile::tempdir().unwrap();
+        let deep = dir.path().join("a").join("b");
+        std::fs::create_dir_all(&deep).unwrap();
+        let sock_path = deep.join("deep.sock");
+        let _listener = UnixListener::bind(&sock_path).unwrap();
+        assert!(!dir_has_active_socket(dir.path()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn does_not_follow_symlink_to_dir_with_socket() {
+        use std::os::unix::fs::symlink;
+        use std::os::unix::net::UnixListener;
+
+        let target_dir = tempfile::tempdir().unwrap();
+        let sock_path = target_dir.path().join("live.sock");
+        let _listener = UnixListener::bind(&sock_path).unwrap();
+
+        let wrapper_dir = tempfile::tempdir().unwrap();
+        let link_path = wrapper_dir.path().join("link_to_target");
+        symlink(target_dir.path(), &link_path).unwrap();
+
+        assert!(!dir_has_active_socket(&link_path));
+        assert!(!dir_has_active_socket(wrapper_dir.path()));
+    }
+}

@@ -2,6 +2,8 @@ use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 
+use crate::domain::error::SweepError;
+use crate::domain::path_guard::validate_whitelist_pattern;
 use crate::domain::types::{DeleteStrategy, KeepStrategy, Mode};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,6 +40,14 @@ pub struct SettingsV1 {
     pub custom_junk_dirs: Vec<String>,
     pub whitelist: Vec<String>,
     pub debug_log: bool,
+    #[serde(default)]
+    pub tray_enabled: bool,
+    #[serde(default)]
+    pub tray_show_metrics: bool,
+    #[serde(default)]
+    pub tray_hide_dock_icon: bool,
+    #[serde(default)]
+    pub traffic_tracking_enabled: bool,
 }
 
 impl Default for SettingsV1 {
@@ -56,6 +66,10 @@ impl Default for SettingsV1 {
             custom_junk_dirs: Vec::new(),
             whitelist: Vec::new(),
             debug_log: false,
+            tray_enabled: false,
+            tray_show_metrics: false,
+            tray_hide_dock_icon: false,
+            traffic_tracking_enabled: false,
         }
     }
 }
@@ -83,12 +97,23 @@ pub fn normalize_settings(mut raw: SettingsV1) -> SettingsV1 {
     raw.scan_roots = dedupe_trim(raw.scan_roots);
     raw.custom_junk_dirs = dedupe_trim(raw.custom_junk_dirs);
     raw.whitelist = dedupe_trim(raw.whitelist);
+    if !raw.tray_enabled {
+        raw.tray_hide_dock_icon = false;
+    }
     raw
+}
+
+pub fn validate_settings(settings: &SettingsV1, is_windows: bool) -> Result<(), SweepError> {
+    for entry in &settings.whitelist {
+        validate_whitelist_pattern(entry, is_windows)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::error::ErrorCode;
 
     #[test]
     fn default_settings_matches_spec() {
@@ -100,6 +125,35 @@ mod tests {
         assert_eq!(s.large_file_min_mb, 100);
         assert_eq!(s.old_file_min_days, 90);
         assert!(!s.debug_log);
+        assert!(!s.tray_enabled);
+        assert!(!s.tray_show_metrics);
+        assert!(!s.tray_hide_dock_icon);
+        assert!(!s.traffic_tracking_enabled);
+    }
+
+    #[test]
+    fn deserializes_phase2_settings_without_tray_fields() {
+        let legacy_json = serde_json::json!({
+            "schemaVersion": 1,
+            "lastMode": "quick",
+            "appearance": "system",
+            "language": "zh-CN",
+            "defaultDeleteStrategy": "trash",
+            "defaultKeepStrategy": "oldest",
+            "largeFileMinMb": 100,
+            "oldFileMinDays": 90,
+            "devRoots": [],
+            "scanRoots": [],
+            "customJunkDirs": [],
+            "whitelist": [],
+            "debugLog": false
+        });
+        let parsed: SettingsV1 = serde_json::from_value(legacy_json).unwrap();
+        assert_eq!(parsed.schema_version, 1);
+        assert!(!parsed.tray_enabled);
+        assert!(!parsed.tray_show_metrics);
+        assert!(!parsed.tray_hide_dock_icon);
+        assert!(!parsed.traffic_tracking_enabled);
     }
 
     #[test]
@@ -114,6 +168,8 @@ mod tests {
                 "/tmp/a".into(),
                 "/tmp/b".into(),
             ],
+            tray_enabled: false,
+            tray_hide_dock_icon: true,
             ..SettingsV1::default()
         };
         let norm = normalize_settings(raw);
@@ -121,6 +177,7 @@ mod tests {
         assert_eq!(norm.large_file_min_mb, 1);
         assert_eq!(norm.old_file_min_days, 3_650);
         assert_eq!(norm.whitelist, vec!["/tmp/a", "/tmp/b"]);
+        assert!(!norm.tray_hide_dock_icon);
     }
 
     #[test]
@@ -131,5 +188,25 @@ mod tests {
         };
         let v = serde_json::to_value(&s).unwrap();
         assert_eq!(v["language"], "zh-CN");
+    }
+
+    #[test]
+    fn validate_settings_rejects_bare_wildcard_and_accepts_valid() {
+        let invalid = SettingsV1 {
+            whitelist: vec!["/Users/alice/Projects/*/target".into(), "/*".into()],
+            ..SettingsV1::default()
+        };
+        let err = validate_settings(&invalid, false).unwrap_err();
+        assert_eq!(err.code, ErrorCode::SettingsInvalid);
+        assert_eq!(err.detail.as_deref(), Some("wildcard_too_broad"));
+
+        let valid = SettingsV1 {
+            whitelist: vec![
+                "/Users/alice/Projects/*/target".into(),
+                "/Users/alice/Work/**/fixtures".into(),
+            ],
+            ..SettingsV1::default()
+        };
+        assert!(validate_settings(&valid, false).is_ok());
     }
 }

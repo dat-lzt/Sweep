@@ -1,3 +1,4 @@
+pub mod ai;
 pub mod dev;
 pub mod duplicates;
 pub mod hygiene;
@@ -12,6 +13,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::domain::path_guard::PathContext;
+use crate::domain::rules::process_locks::RunningProcessInfo;
 use crate::domain::settings::SettingsV1;
 use crate::domain::types::ModuleId;
 
@@ -68,4 +70,5 @@ pub struct ScanContext {
     pub roots: Vec<PathBuf>,
     pub dev_roots: Vec<PathBuf>,
     pub now_ms: i64,
+    pub running_procs: Vec<RunningProcessInfo>,
 }

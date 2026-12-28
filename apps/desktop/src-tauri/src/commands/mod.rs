@@ -1,4 +1,11 @@
+pub mod apps;
+pub mod capabilities;
 pub mod clean;
 pub mod data;
+pub mod diskmap;
+pub mod doctor;
+pub mod optimize;
 pub mod scan;
+pub mod startup;
+pub mod status;
 pub mod system;

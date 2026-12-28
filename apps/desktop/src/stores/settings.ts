@@ -5,6 +5,7 @@ import {
   normalizeSettings,
   type SettingsV1,
   type SystemInfo,
+  type TrayConfig,
 } from "@sweep/contracts";
 import * as api from "../lib/api";
 import { setLocale } from "../i18n";
@@ -42,9 +43,29 @@ export const useSettingsStore = defineStore("settings", () => {
     return settings.value;
   }
 
+  async function applyTrayConfig(config: TrayConfig): Promise<SettingsV1> {
+    const saved = await api.traySetConfig(config);
+    settings.value = normalizeSettings(saved);
+    return settings.value;
+  }
+
   async function reset(): Promise<SettingsV1> {
+    const hadTray =
+      settings.value.trayEnabled ||
+      settings.value.trayShowMetrics ||
+      settings.value.trayHideDockIcon ||
+      settings.value.trafficTrackingEnabled;
     const saved = await api.resetSettings();
     settings.value = normalizeSettings(saved);
+    if (hadTray) {
+      const synced = await api.traySetConfig({
+        trayEnabled: false,
+        trayShowMetrics: false,
+        trayHideDockIcon: false,
+        trafficTrackingEnabled: false,
+      });
+      settings.value = normalizeSettings(synced);
+    }
     applyTheme(settings.value.appearance);
     setLocale(settings.value.language);
     return settings.value;
@@ -68,6 +89,7 @@ export const useSettingsStore = defineStore("settings", () => {
     loaded,
     init,
     update,
+    applyTrayConfig,
     reset,
     addWhitelistPath,
     removeWhitelistPath,

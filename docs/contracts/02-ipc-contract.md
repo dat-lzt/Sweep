@@ -1,8 +1,8 @@
-# 02 · IPC 契约与错误码（v0.1.0）
+# 02 · IPC 契约与错误码（Phase 3）
 
 与 `packages/contracts/src/index.ts`、`apps/desktop/src-tauri/permissions/app.toml`、`apps/desktop/src-tauri/src/lib.rs` 保持严格一致。
 
-## 命令清单（15 个）
+## 命令清单（38 个）
 
 | 命令 | 入参 | 返回 | 说明 |
 | --- | --- | --- | --- |
@@ -20,15 +20,47 @@
 | `reveal_path` | `{ path }` | `void` | 在访达 / 资源管理器中定位 |
 | `open_trash` | `void` | `void` | 打开系统废纸篓 / 回收站 |
 | `export_report` | `{ path, report }` | `void` | 原子导出 JSON 扫描报告 |
+| `export_markdown_report` | `{ path, report }` | `void` | 原子导出 Markdown 扫描报告 |
+| `export_text_file` | `{ path, content }` | `void` | 原子导出纯文本/Markdown 内容（如诊断报告） |
 | `system_info` | `void` | `SystemInfo` | 应用版本、平台与默认路径概要 |
+| `get_capabilities` | `void` | `CapabilityReport` | 权限状态与跨平台能力支持矩阵 |
+| `open_system_settings` | `{ pane }` | `void` | 打开系统隐私或登录项设置面板 |
+| `apps_list` | `{ includeCli? }` | `InstalledAppEntry[]` | 枚举已安装应用（可选含 CLI） |
+| `apps_inspect_drop` | `{ paths }` | `InstalledAppEntry[]` | 解析拖入的应用路径及关联残留 |
+| `apps_residuals` | `{ appId }` | `AppResidual[]` | 获取指定应用的关联残留项 |
+| `apps_uninstall` | `{ request }` | `UninstallResult` | 执行应用卸载或仅清理数据 |
+| `startup_list` | `void` | `StartupEntry[]` | 枚举登录项与启动项 |
+| `startup_set_enabled` | `{ id, enabled }` | `StartupEntry` | 启用或禁用可控启动项 |
+| `startup_remove_orphan` | `{ id }` | `void` | 移除孤立启动项 |
+| `diskmap_scan_start` | `{ request }` | `DiskMapScanStartResponse` | 启动磁盘空间分析异步扫描 |
+| `diskmap_scan_cancel` | `{ generationId }` | `void` | 取消指定代际磁盘空间扫描 |
+| `diskmap_trash_items` | `{ scanGenerationId, nodeIds }` | `CleanDonePayload` | 将选中节点移至废纸篓并校验快照 |
+| `diskmap_largest_files` | `{ scanGenerationId, limit? }` | `DiskNode[]` | 查询扫描代际下的大文件列表 |
+| `optimize_list_tasks` | `void` | `OptimizeTask[]` | 列出当前平台可用的优化任务及前置检查状态 |
+| `optimize_run` | `{ taskIds }` | `OptimizeRunResult` | 执行所选优化任务并返回结果 |
+| `status_snapshot` | `void` | `StatusSnapshot` | 读取当前系统状态与健康评分快照 |
+| `status_list_processes` | `{ sort, ascending, query }` | `ProcessEntry[]` | 列出并排序/筛选当前进程 |
+| `status_list_stale_dev_processes` | `void` | `ProcessEntry[]` | 列出疑似残留的开发进程 |
+| `status_kill_process` | `{ pid, force }` | `void` | 结束指定进程（受保护进程强制拦截） |
+| `tray_set_config` | `{ config }` | `SettingsV1` | 更新托盘与流量统计配置（默认全关闭） |
+| `doctor_generate_report` | `void` | `DoctorReport` | 生成本地只读诊断报告与 Markdown 文本 |
 
-## 事件清单（5 个）
+## 事件清单（8 个）
 
 - `sweep://scan-progress`（节流 ≤ 15 msg/s）
 - `sweep://scan-item-batch`（≤ 100 条或 150ms）
 - `sweep://scan-done`
 - `sweep://clean-progress`
 - `sweep://clean-done`
+- `sweep://diskmap-progress`
+- `sweep://diskmap-done`
+- `sweep://status-tick`
+
+## 模块与扩展字段（Phase 1 契约预留）
+
+- `ModuleId` 新增 `"ai"`（共 8 个模块：`junk`、`trash`、`dev`、`uninstall`、`large`、`duplicates`、`hygiene`、`ai`）。一键模式仍仅扫描 `junk` + `RiskLevel::Safe`，严禁包含 `ai`。
+- `ScanItem` 新增可选字段：`logicalSizeBytes?`、`lockedBy?`、`hasActiveSocket?`、`readOnly?`、`skipReasonKey?`（为空或 `None` 时序列化省略）。
+- `CleanDonePayload` 新增可选字段：`skippedByApp?: SkippedAppSummary[]`（`{ appName, itemCount, totalBytes }`，为空时序列化省略）。
 
 ## 结构化错误码（13 个）
 

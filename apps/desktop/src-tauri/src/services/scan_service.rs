@@ -14,7 +14,7 @@ use crate::domain::types::{
 use crate::infra::fs_safe::set_low_priority;
 use crate::infra::logger;
 use crate::infra::modules::{
-    dev, duplicates, hygiene, junk, large, trash, uninstall, ProgressReporter, ScanContext,
+    ai, dev, duplicates, hygiene, junk, large, trash, uninstall, ProgressReporter, ScanContext,
 };
 use crate::infra::platform::{current_adapter, PlatformAdapter};
 use crate::infra::scanner::now_epoch_ms;
@@ -157,6 +157,8 @@ impl ScanService {
             adapter.default_dev_roots()
         };
 
+        let running_procs = adapter.running_processes();
+
         let ctx = ScanContext {
             cancel: cancel.clone(),
             guard: PathContext {
@@ -168,6 +170,7 @@ impl ScanService {
             roots,
             dev_roots,
             now_ms: now_epoch_ms(),
+            running_procs,
         };
 
         let mut all_items: Vec<ScanItem> = Vec::new();
@@ -198,7 +201,8 @@ impl ScanService {
 
             let mut mod_items = match module {
                 ModuleId::Junk => {
-                    let locs = adapter.junk_locations();
+                    let mut locs = adapter.junk_locations();
+                    locs.extend(adapter.app_updater_cache_locations());
                     junk::scan_locations(&ctx, &locs, &mut reporter)
                 }
                 ModuleId::Trash => {
@@ -207,7 +211,8 @@ impl ScanService {
                 }
                 ModuleId::Dev => {
                     let caches = adapter.dev_cache_locations();
-                    dev::scan_dev(&ctx, &caches, &mut reporter)
+                    let toolchains = adapter.rustup_toolchains();
+                    dev::scan_dev_with_toolchains(&ctx, &caches, &toolchains, &mut reporter)
                 }
                 ModuleId::Uninstall => {
                     let apps = adapter.installed_apps();
@@ -217,13 +222,19 @@ impl ScanService {
                 ModuleId::Large => large::scan_large(&ctx, &mut reporter),
                 ModuleId::Duplicates => duplicates::scan_duplicates(&ctx, &mut reporter),
                 ModuleId::Hygiene => hygiene::scan_hygiene(&ctx, &mut reporter),
+                ModuleId::Ai => {
+                    let locs = adapter.ai_locations();
+                    let cfgs = adapter.ai_config_files();
+                    ai::scan_ai(&ctx, &locs, &cfgs, &mut reporter)
+                }
             };
 
             // Quick mode strictly enforces Safe-only items.
             if req.mode == Mode::Quick {
                 mod_items.retain(|item| item.risk == RiskLevel::Safe);
                 for item in &mut mod_items {
-                    item.selected = true;
+                    item.selected =
+                        item.locked_by.is_empty() && item.has_active_socket != Some(true);
                 }
             }
 

@@ -3,6 +3,7 @@ import DialogSheet from "../../components/DialogSheet.vue";
 import BrandMark from "../../components/BrandMark.vue";
 import Icon from "../../components/Icon.vue";
 import { useSettingsStore } from "../../stores/settings";
+import { useDoctorStore } from "../../stores/doctor";
 import * as api from "../../lib/api";
 import { t } from "../../i18n";
 
@@ -10,6 +11,12 @@ defineProps<{ open: boolean }>();
 const emit = defineEmits<{ (e: "close"): void }>();
 
 const settingsStore = useSettingsStore();
+const doctorStore = useDoctorStore();
+
+function openDoctorReport(): void {
+  emit("close");
+  void doctorStore.generate();
+}
 
 async function openTrashFolder(): Promise<void> {
   try {
@@ -29,7 +36,7 @@ async function openTrashFolder(): Promise<void> {
     </template>
 
     <div style="display: flex; align-items: center; gap: 14px; padding: 2px 0">
-      <BrandMark :size="44" />
+      <BrandMark :size="56" />
       <div style="min-width: 0">
         <div style="font-size: 14px; font-weight: 600; color: var(--text-primary)">
           {{ t("about.tagline") }}
@@ -61,6 +68,10 @@ async function openTrashFolder(): Promise<void> {
     </div>
 
     <template #footer>
+      <button type="button" class="btn" @click="openDoctorReport">
+        <Icon name="stethoscope" :size="14" />
+        <span>{{ t("status.doctorBtn") }}</span>
+      </button>
       <button type="button" class="btn" @click="openTrashFolder">
         <Icon name="trash" :size="14" />
         <span>{{ t("about.openTrash") }}</span>

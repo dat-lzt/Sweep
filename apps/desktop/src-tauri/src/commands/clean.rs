@@ -24,7 +24,7 @@ pub fn clean_start(
     std::thread::spawn(move || {
         let adapter = current_adapter();
         let settings = settings_store::load(&adapter.data_dir());
-        let running_exes = adapter.running_exe_paths();
+        let running_procs = adapter.running_processes();
         let app_prog = app.clone();
 
         let done = service.run_clean_blocking(
@@ -33,7 +33,7 @@ pub fn clean_start(
             cancel,
             adapter.as_ref(),
             &settings,
-            &running_exes,
+            &running_procs,
             move |payload| {
                 let _ = app_prog.emit("sweep://clean-progress", payload);
             },

@@ -62,6 +62,17 @@ pub fn project_markers_for(dir_name: &str) -> &'static [&'static str] {
     }
 }
 
+pub fn dev_cache_desc_key(label: &str) -> &'static str {
+    match label {
+        "uv cache" => "desc.devUvCache",
+        "mise cache" | "mise xdg cache" => "desc.devMiseCache",
+        "SwiftPM cache" => "desc.devSwiftPm",
+        "Gradle caches" => "desc.devGradleCache",
+        "CoreSimulator caches" => "desc.devSimulatorCache",
+        _ => "desc.devCache",
+    }
+}
+
 pub fn match_dev_artifact(dir_name: &str, sibling_files: &[&str]) -> Option<DevArtifactRule> {
     let rule = DEV_ARTIFACT_RULES.iter().copied().find(|r| r.dir_name == dir_name)?;
     if !rule.requires_marker {
@@ -97,5 +108,19 @@ mod tests {
     #[test]
     fn derived_data_needs_no_marker() {
         assert!(match_dev_artifact("DerivedData", &[]).is_some());
+    }
+
+    #[test]
+    fn dev_cache_desc_key_maps_known_labels_and_fallback() {
+        assert_eq!(dev_cache_desc_key("uv cache"), "desc.devUvCache");
+        assert_eq!(dev_cache_desc_key("mise cache"), "desc.devMiseCache");
+        assert_eq!(dev_cache_desc_key("mise xdg cache"), "desc.devMiseCache");
+        assert_eq!(dev_cache_desc_key("SwiftPM cache"), "desc.devSwiftPm");
+        assert_eq!(dev_cache_desc_key("Gradle caches"), "desc.devGradleCache");
+        assert_eq!(
+            dev_cache_desc_key("CoreSimulator caches"),
+            "desc.devSimulatorCache"
+        );
+        assert_eq!(dev_cache_desc_key("npm cache"), "desc.devCache");
     }
 }

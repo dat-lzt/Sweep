@@ -63,6 +63,11 @@ pub fn scan_large(ctx: &ScanContext, reporter: &mut ProgressReporter<'_>) -> Vec
                 is_keep_candidate: None,
                 project_root: None,
                 idle_days: Some(idle),
+                logical_size_bytes: None,
+                locked_by: Vec::new(),
+                has_active_socket: None,
+                read_only: None,
+                skip_reason_key: None,
             });
         });
     }

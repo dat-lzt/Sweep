@@ -1,12 +1,62 @@
-use std::path::PathBuf;
+use std::collections::HashSet;
+use std::fs;
+use std::os::windows::process::CommandExt;
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
+use crate::domain::apps::{
+    protected_app_reason_key, AppArch, AppSource, InstalledAppEntry,
+};
+use crate::domain::capabilities::PrivacyPane;
 use crate::domain::error::{ErrorCode, SweepError};
+use crate::domain::optimize::{OptimizeTaskResult, OptimizeTaskStatus};
+use crate::domain::path_guard::{is_same_or_child, normalize_path_str};
 use crate::domain::rules::uninstall::InstalledApp;
-use crate::domain::types::OsKind;
-use crate::infra::platform::{collect_running_exe_paths, NamedLocation, PlatformAdapter};
+use crate::domain::startup::{
+    can_remove_orphan_startup, can_toggle_startup, classify_startup_control, StartupControl,
+    StartupEntry, StartupKind, StartupScope,
+};
+use crate::domain::types::{ModuleId, OsKind};
+use crate::infra::fs_safe::is_symlink;
+use crate::infra::platform::{
+    collect_running_exe_paths, discover_rustup_toolchains, run_cmd_status_with_timeout,
+    stable_prefixed_id, system_time_to_ms, NamedLocation, PlatformAdapter,
+};
+use crate::infra::scanner::dir_size_stats_no_follow;
+use crate::infra::trash_ops::move_to_trash;
+
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 pub struct WindowsAdapter;
+
+fn user_startup_folder(home_dir: &Path) -> PathBuf {
+    if let Some(appdata) = std::env::var_os("APPDATA") {
+        PathBuf::from(appdata).join("Microsoft\\Windows\\Start Menu\\Programs\\Startup")
+    } else {
+        home_dir.join("AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup")
+    }
+}
+
+fn is_user_startup_item(home_dir: &Path, path: &Path) -> bool {
+    if path
+        .components()
+        .any(|c| matches!(c, Component::ParentDir))
+    {
+        return false;
+    }
+    if is_symlink(path) || !path.is_file() {
+        return false;
+    }
+    let Some(parent) = path.parent() else {
+        return false;
+    };
+    let expected = user_startup_folder(home_dir);
+    let p_norm = normalize_path_str(&parent.to_string_lossy(), true);
+    let e_norm = normalize_path_str(&expected.to_string_lossy(), true);
+    !p_norm.is_empty() && p_norm == e_norm
+}
 
 impl PlatformAdapter for WindowsAdapter {
     fn os_kind(&self) -> OsKind {
@@ -94,6 +144,37 @@ impl PlatformAdapter for WindowsAdapter {
         out
     }
 
+    fn app_updater_cache_locations(&self) -> Vec<NamedLocation> {
+        let local = self.home_dir().join("AppData\\Local");
+        let mut out = Vec::new();
+        let Ok(entries) = fs::read_dir(local) else {
+            return out;
+        };
+        for entry in entries.flatten() {
+            let dir = entry.path();
+            if is_symlink(&dir) || !dir.is_dir() {
+                continue;
+            }
+            let Some(name) = dir.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if !name.ends_with("-updater") {
+                continue;
+            }
+            let pending = dir.join("pending");
+            if is_symlink(&pending) || !pending.is_dir() {
+                continue;
+            }
+            out.push(NamedLocation {
+                category: "app_updater_cache",
+                label: name.to_string(),
+                path: pending,
+                is_browser_profile_root: false,
+            });
+        }
+        out
+    }
+
     fn dev_cache_locations(&self) -> Vec<NamedLocation> {
         let home = self.home_dir();
         let local = home.join("AppData\\Local");
@@ -102,6 +183,9 @@ impl PlatformAdapter for WindowsAdapter {
             ("pnpm store", local.join("pnpm\\store")),
             ("yarn cache", local.join("Yarn\\Cache")),
             ("pip cache", local.join("pip\\Cache")),
+            ("uv cache", local.join("uv\\cache")),
+            ("mise cache", local.join("mise\\cache")),
+            ("Gradle caches", home.join(".gradle\\caches")),
             ("Cargo cache", home.join(".cargo\\registry\\cache")),
             ("Go module cache", home.join("go\\pkg\\mod\\cache")),
         ];
@@ -117,6 +201,61 @@ impl PlatformAdapter for WindowsAdapter {
             .collect()
     }
 
+    fn rustup_toolchains(&self) -> Vec<(String, PathBuf, bool)> {
+        discover_rustup_toolchains(&self.home_dir())
+    }
+
+    fn ai_locations(&self) -> Vec<NamedLocation> {
+        let home = self.home_dir();
+        let local = home.join("AppData\\Local");
+        let candidates = [
+            ("ai_temp", "Claude Code tmp", home.join(".claude\\tmp")),
+            ("ai_temp", "Claude Code debug", home.join(".claude\\debug")),
+            ("ai_temp", "Codex tmp", home.join(".codex\\tmp")),
+            (
+                "ai_temp",
+                "Codex crash reports",
+                home.join(".codex\\crashes"),
+            ),
+            (
+                "ai_session_archive",
+                "Codex archived sessions",
+                home.join(".codex\\archived_sessions"),
+            ),
+            ("ai_temp", "Gemini CLI tmp", home.join(".gemini\\tmp")),
+            ("ai_temp", "OpenCode cache", home.join(".cache\\opencode")),
+            (
+                "ai_temp",
+                "OpenCode local cache",
+                local.join("opencode\\cache"),
+            ),
+            ("ai_temp", "Zed cache", local.join("Zed\\cache")),
+        ];
+        candidates
+            .into_iter()
+            .filter(|(_, _, p)| p.exists())
+            .map(|(category, label, path)| NamedLocation {
+                category,
+                label: label.into(),
+                path,
+                is_browser_profile_root: false,
+            })
+            .collect()
+    }
+
+    fn ai_config_files(&self) -> Vec<PathBuf> {
+        let home = self.home_dir();
+        [
+            home.join(".claude\\settings.json"),
+            home.join(".claude.json"),
+            home.join(".cursor\\mcp.json"),
+            home.join(".gemini\\settings.json"),
+        ]
+        .into_iter()
+        .filter(|p| p.is_file())
+        .collect()
+    }
+
     fn installed_apps(&self) -> Vec<InstalledApp> {
         let mut apps = Vec::new();
         for root in [
@@ -124,12 +263,12 @@ impl PlatformAdapter for WindowsAdapter {
             PathBuf::from("C:\\Program Files (x86)"),
             self.home_dir().join("AppData\\Local\\Programs"),
         ] {
-            let Ok(entries) = std::fs::read_dir(root) else {
+            let Ok(entries) = fs::read_dir(root) else {
                 continue;
             };
             for entry in entries.flatten() {
                 let p = entry.path();
-                if p.is_dir() {
+                if !is_symlink(&p) && p.is_dir() {
                     if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
                         apps.push(InstalledApp {
                             name: name.to_string(),
@@ -182,6 +321,366 @@ impl PlatformAdapter for WindowsAdapter {
             Ok(())
         } else {
             Err(SweepError::io(None, "failed to open Recycle Bin"))
+        }
+    }
+
+    fn open_system_settings(&self, pane: PrivacyPane) -> Result<(), SweepError> {
+        let uri = match pane {
+            PrivacyPane::FullDiskAccess | PrivacyPane::Privacy => "ms-settings:privacy",
+            PrivacyPane::LoginItems => "ms-settings:startupapps",
+        };
+        Command::new("explorer")
+            .arg(uri)
+            .spawn()
+            .map_err(|e| SweepError::io(None, e.to_string()))?;
+        Ok(())
+    }
+
+    fn list_installed_app_entries(
+        &self,
+        _include_cli: bool,
+        _data_dir: &Path,
+    ) -> Vec<InstalledAppEntry> {
+        let home_norm = normalize_path_str(&self.home_dir().to_string_lossy(), true);
+        let cancel = AtomicBool::new(false);
+        let mut seen = HashSet::new();
+        let mut out = Vec::new();
+
+        for app in self.installed_apps() {
+            let p = Path::new(&app.install_path);
+            if is_symlink(p) || !p.is_dir() {
+                continue;
+            }
+            let norm = normalize_path_str(&app.install_path, true);
+            if !seen.insert(norm.clone()) {
+                continue;
+            }
+            let mut visited = 0u64;
+            let mut seen_inodes = HashSet::new();
+            let size_bytes =
+                dir_size_stats_no_follow(p, &cancel, &mut visited, &mut seen_inodes)
+                    .allocated_bytes;
+            let source = if !home_norm.is_empty() && is_same_or_child(&home_norm, &norm, true) {
+                AppSource::User
+            } else {
+                AppSource::System
+            };
+            let installed_ms = fs::symlink_metadata(p)
+                .ok()
+                .and_then(|m| m.created().ok().or_else(|| m.modified().ok()))
+                .and_then(system_time_to_ms);
+            let protected_reason_key = protected_app_reason_key(
+                app.bundle_id.as_deref(),
+                &app.install_path,
+                &app.name,
+                true,
+            )
+            .map(str::to_string);
+
+            out.push(InstalledAppEntry {
+                id: stable_prefixed_id("app", &app.install_path),
+                name: app.name,
+                bundle_id: app.bundle_id,
+                version: app.version,
+                install_path: app.install_path,
+                size_bytes,
+                is_lower_bound: false,
+                arch: AppArch::Unknown,
+                source,
+                is_cli: false,
+                installed_ms,
+                last_used_ms: None,
+                icon_path: None,
+                residuals: Vec::new(),
+                related_startup_ids: Vec::new(),
+                protected_reason_key,
+            });
+        }
+
+        out.sort_by(|a, b| {
+            a.name
+                .to_lowercase()
+                .cmp(&b.name.to_lowercase())
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        out
+    }
+
+    fn list_startup_entries(&self) -> Vec<StartupEntry> {
+        let dir = user_startup_folder(&self.home_dir());
+        let Ok(entries) = fs::read_dir(dir) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if is_symlink(&p) || !p.is_file() {
+                continue;
+            }
+            let Some(name) = p.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if name.eq_ignore_ascii_case("desktop.ini") {
+                continue;
+            }
+            let path_str = p.to_string_lossy().to_string();
+            let (control, reason_key) = classify_startup_control(
+                StartupScope::User,
+                StartupKind::StartupFolder,
+                name,
+                Some(&path_str),
+            );
+            out.push(StartupEntry {
+                id: stable_prefixed_id("startup", &path_str),
+                name: name.to_string(),
+                app_name: None,
+                path: path_str.clone(),
+                scope: StartupScope::User,
+                kind: StartupKind::StartupFolder,
+                control,
+                enabled: true,
+                orphaned: false,
+                program: Some(path_str),
+                reason_key: reason_key.map(str::to_string),
+            });
+        }
+        out.sort_by(|a, b| {
+            a.name
+                .to_lowercase()
+                .cmp(&b.name.to_lowercase())
+                .then_with(|| a.path.cmp(&b.path))
+        });
+        out
+    }
+
+    fn set_startup_enabled(
+        &self,
+        entry: &StartupEntry,
+        _enabled: bool,
+    ) -> Result<StartupEntry, SweepError> {
+        if entry.scope != StartupScope::User || !can_toggle_startup(entry) {
+            return Err(SweepError::protected(None, &entry.path));
+        }
+        Err(SweepError::new(
+            ErrorCode::PermissionDenied,
+            None,
+            Some("unsupported_startup_toggle".into()),
+            false,
+        ))
+    }
+
+    fn remove_orphan_startup(&self, entry: &StartupEntry) -> Result<(), SweepError> {
+        if entry.scope != StartupScope::User
+            || entry.kind != StartupKind::StartupFolder
+            || !can_remove_orphan_startup(entry)
+        {
+            return Err(SweepError::protected(None, &entry.path));
+        }
+        let path = Path::new(&entry.path);
+        if !is_user_startup_item(&self.home_dir(), path) {
+            return Err(SweepError::protected(None, &entry.path));
+        }
+        let Some(file_name) = path.file_name().and_then(|n| n.to_str()) else {
+            return Err(SweepError::protected(None, &entry.path));
+        };
+        let (control, _) = classify_startup_control(
+            StartupScope::User,
+            StartupKind::StartupFolder,
+            file_name,
+            Some(&entry.path),
+        );
+        if control != StartupControl::Controllable {
+            return Err(SweepError::protected(None, &entry.path));
+        }
+        move_to_trash(path, ModuleId::Uninstall)
+    }
+
+    fn disk_usage_bytes(&self, path: &Path) -> (u64, u64) {
+        use sysinfo::Disks;
+
+        let target_norm = normalize_path_str(&path.to_string_lossy(), true);
+        if target_norm.is_empty() {
+            return (0, 0);
+        }
+        let disks = Disks::new_with_refreshed_list();
+        let best = disks
+            .iter()
+            .filter_map(|d| {
+                let mount = normalize_path_str(&d.mount_point().to_string_lossy(), true);
+                if is_same_or_child(&mount, &target_norm, true) {
+                    Some((mount.len(), d))
+                } else {
+                    None
+                }
+            })
+            .max_by_key(|(len, _)| *len);
+        let Some((_, disk)) = best else {
+            return (0, 0);
+        };
+        let total = disk.total_space();
+        let used = total.saturating_sub(disk.available_space());
+        (used, total)
+    }
+
+    fn is_wifi_interface(&self, name: &str) -> bool {
+        let lower = name.trim().to_ascii_lowercase();
+        lower.contains("wi-fi") || lower.contains("wlan") || lower.contains("wireless")
+    }
+
+    fn os_version_string(&self) -> String {
+        sysinfo::System::long_os_version()
+            .or_else(sysinfo::System::os_version)
+            .unwrap_or_default()
+    }
+
+    fn run_optimize_task(&self, task_id: &str) -> OptimizeTaskResult {
+        match task_id {
+            "dns_flush" => {
+                let mut cmd = Command::new("ipconfig");
+                cmd.arg("/flushdns").creation_flags(CREATE_NO_WINDOW);
+                let ok = run_cmd_status_with_timeout(&mut cmd, Duration::from_secs(2))
+                    .unwrap_or(false);
+                OptimizeTaskResult {
+                    id: task_id.to_string(),
+                    status: if ok {
+                        OptimizeTaskStatus::Executed
+                    } else {
+                        OptimizeTaskStatus::Failed
+                    },
+                    reason_key: None,
+                    detail: if ok {
+                        None
+                    } else {
+                        Some("ipconfig_flushdns_failed".into())
+                    },
+                }
+            }
+            "explorer_restart" => {
+                let mut kill_cmd = Command::new("taskkill");
+                kill_cmd
+                    .arg("/F")
+                    .arg("/IM")
+                    .arg("explorer.exe")
+                    .creation_flags(CREATE_NO_WINDOW);
+                let killed = run_cmd_status_with_timeout(&mut kill_cmd, Duration::from_secs(2))
+                    .unwrap_or(false);
+                if !killed {
+                    return OptimizeTaskResult {
+                        id: task_id.to_string(),
+                        status: OptimizeTaskStatus::Failed,
+                        reason_key: None,
+                        detail: Some("explorer_restart_failed".into()),
+                    };
+                }
+                match Command::new("explorer.exe").spawn() {
+                    Ok(_) => OptimizeTaskResult {
+                        id: task_id.to_string(),
+                        status: OptimizeTaskStatus::Executed,
+                        reason_key: None,
+                        detail: None,
+                    },
+                    Err(_) => OptimizeTaskResult {
+                        id: task_id.to_string(),
+                        status: OptimizeTaskStatus::Failed,
+                        reason_key: None,
+                        detail: Some("explorer_restart_failed".into()),
+                    },
+                }
+            }
+            "thumbnails_clear" | "icon_cache" => {
+                let prefix = if task_id == "thumbnails_clear" {
+                    "thumbcache_"
+                } else {
+                    "iconcache_"
+                };
+                let local_app_data = std::env::var_os("LOCALAPPDATA")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| self.home_dir().join("AppData\\Local"));
+                let explorer_dir = local_app_data.join("Microsoft\\Windows\\Explorer");
+                if is_symlink(&explorer_dir) {
+                    return OptimizeTaskResult {
+                        id: task_id.to_string(),
+                        status: OptimizeTaskStatus::Skipped,
+                        reason_key: Some("errors.SYMLINK_BLOCKED".to_string()),
+                        detail: None,
+                    };
+                }
+                let Ok(entries) = fs::read_dir(&explorer_dir) else {
+                    return OptimizeTaskResult {
+                        id: task_id.to_string(),
+                        status: OptimizeTaskStatus::Skipped,
+                        reason_key: None,
+                        detail: Some("cache_dir_missing".into()),
+                    };
+                };
+                let mut removed = 0usize;
+                let mut locked = 0usize;
+                for entry in entries.flatten() {
+                    let p = entry.path();
+                    if is_symlink(&p) || !p.is_file() {
+                        continue;
+                    }
+                    let Some(name) = p.file_name().and_then(|n| n.to_str()) else {
+                        continue;
+                    };
+                    let lower = name.to_ascii_lowercase();
+                    if !lower.starts_with(prefix) || !lower.ends_with(".db") {
+                        continue;
+                    }
+                    match fs::remove_file(&p) {
+                        Ok(()) => removed += 1,
+                        Err(_) => locked += 1,
+                    }
+                }
+                if removed == 0 && locked > 0 {
+                    OptimizeTaskResult {
+                        id: task_id.to_string(),
+                        status: OptimizeTaskStatus::Skipped,
+                        reason_key: None,
+                        detail: Some(format!("locked:{locked}")),
+                    }
+                } else {
+                    OptimizeTaskResult {
+                        id: task_id.to_string(),
+                        status: OptimizeTaskStatus::Executed,
+                        reason_key: None,
+                        detail: Some(format!("removed:{removed},locked:{locked}")),
+                    }
+                }
+            }
+            _ => OptimizeTaskResult {
+                id: task_id.to_string(),
+                status: OptimizeTaskStatus::Skipped,
+                reason_key: Some("cap.notSupported".to_string()),
+                detail: None,
+            },
+        }
+    }
+
+    fn kill_process(&self, pid: u32, force: bool) -> Result<(), SweepError> {
+        if pid <= 1 || pid == std::process::id() {
+            return Err(SweepError::new(
+                ErrorCode::ProtectedPath,
+                None,
+                Some(format!("pid:{pid}")),
+                false,
+            ));
+        }
+        let mut cmd = Command::new("taskkill");
+        cmd.arg("/PID").arg(pid.to_string());
+        if force {
+            cmd.arg("/F");
+        }
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        match run_cmd_status_with_timeout(&mut cmd, Duration::from_secs(2)) {
+            Some(true) => Ok(()),
+            Some(false) => Err(SweepError::new(
+                ErrorCode::PermissionDenied,
+                None,
+                Some(format!("pid:{pid}")),
+                false,
+            )),
+            None => Err(SweepError::io(None, format!("kill_failed:{pid}"))),
         }
     }
 }

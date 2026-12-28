@@ -23,7 +23,14 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "$CONFIG/Sweep/icon-cache/**",
+          "$CONFIG/sweep/icon-cache/**"
+        ]
+      }
     }
   },
   "bundle": {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import BrandMark from "../../components/BrandMark.vue";
+import scanDialImg from "../../assets/scan-dial-titanium.webp";
 import Icon from "../../components/Icon.vue";
 import ProgressBar from "../../components/ProgressBar.vue";
 import { useSweepStore } from "../../stores/sweep";
@@ -37,6 +37,15 @@ const doneTimestamp = computed(() => {
   return formatDateTime(entry?.timestampMs ?? Date.now());
 });
 
+const skippedSummaryText = computed(() => {
+  const list = sweep.lastCleanDone?.skippedByApp;
+  if (!list?.length) return "";
+  const appList = list
+    .map((s) => `${s.appName} (${formatBytes(s.totalBytes)}, ${s.itemCount})`)
+    .join(" · ");
+  return t("deep.toast.skippedByApp", { apps: appList });
+});
+
 async function openSystemTrash(): Promise<void> {
   try {
     await api.openTrash();
@@ -49,31 +58,23 @@ async function openSystemTrash(): Promise<void> {
 <template>
   <main class="quick-shell">
     <div class="quick-stage">
-      <!-- W1 · IDLE: Optical Calibration Housing + Breathing Circular Dial -->
+      <!-- W1 · IDLE: CNC Brushed Titanium Vernier Dial -->
       <div v-if="sweep.quickPhase === 'idle'" class="quick-center">
-        <div class="dial-housing">
-          <svg class="dial-arc-svg" viewBox="0 0 224 224" fill="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="sw-w1-arc" x1="20" y1="20" x2="204" y2="204" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.48" />
-                <stop offset="50%" stop-color="var(--secondary)" stop-opacity="0.32" />
-                <stop offset="100%" stop-color="var(--primary)" stop-opacity="0.12" />
-              </linearGradient>
-            </defs>
-            <circle cx="112" cy="112" r="108" stroke="url(#sw-w1-arc)" stroke-width="1" stroke-dasharray="32 14 6 14" />
-          </svg>
-          <div class="dial-bezel dial-breathe">
-            <button
-              type="button"
-              class="dial-core"
-              :aria-label="t('quick.scanBtn')"
-              @click="sweep.startQuickScan()"
-            >
-              <BrandMark :size="46" variant="bare" />
-              <span class="dial-core-label">{{ t("quick.scanBtn") }}</span>
-            </button>
-          </div>
-        </div>
+        <button
+          type="button"
+          class="dial-titanium-btn"
+          :aria-label="t('quick.scanBtn')"
+          @click="sweep.startQuickScan()"
+        >
+          <img
+            :src="scanDialImg"
+            alt=""
+            aria-hidden="true"
+            class="dial-titanium-img"
+            draggable="false"
+          />
+          <span class="dial-titanium-label">{{ t("quick.scanBtn") }}</span>
+        </button>
       </div>
 
       <!-- SCANNING: Spinning Calibration Arc + Tabular Live Discovery -->
@@ -238,6 +239,10 @@ async function openSystemTrash(): Promise<void> {
             <span class="stat-lbl">{{ t("quick.doneTrashSub") }}</span>
           </div>
         </div>
+
+        <p v-if="skippedSummaryText" class="quick-skipped-note mono-num" role="status">
+          {{ skippedSummaryText }}
+        </p>
 
         <div class="quick-actions">
           <button type="button" class="btn btn-lg" @click="openSystemTrash">

@@ -1,9 +1,15 @@
+pub mod app_icon_cache;
+pub mod diskmap_scanner;
+pub mod diskmap_store;
 pub mod fs_safe;
 pub mod hasher;
 pub mod history_store;
 pub mod logger;
+pub mod macho;
 pub mod modules;
 pub mod platform;
 pub mod scanner;
 pub mod settings_store;
+pub mod system_monitor;
 pub mod trash_ops;
+pub mod tray;

@@ -22,6 +22,7 @@ const moduleIconMap: Record<ModuleId, IconName> = {
   large: "archive",
   duplicates: "copy",
   hygiene: "hygiene",
+  ai: "ai",
 };
 
 const activeIcon = computed<IconName>(() => moduleIconMap[sweep.activeModule]);
@@ -43,11 +44,22 @@ const maxItemBytes = computed(() =>
   sweep.filteredItems.reduce((max, item) => Math.max(max, item.sizeBytes), 0),
 );
 
+const selectableVisible = computed(() =>
+  sweep.filteredItems.filter((item) => !isRowDisabled(item)),
+);
+
 const allVisibleSelected = computed(() => {
-  if (!sweep.filteredItems.length) return false;
-  const selectable = sweep.filteredItems.filter((item) => !isKeepDisabled(item));
-  if (!selectable.length) return false;
-  return selectable.every((item) => item.selected);
+  if (!selectableVisible.value.length) return false;
+  return selectableVisible.value.every((item) => item.selected);
+});
+
+const skippedSummaryText = computed(() => {
+  const list = sweep.lastCleanDone?.skippedByApp;
+  if (!list?.length) return "";
+  const appList = list
+    .map((s) => `${s.appName} (${formatBytes(s.totalBytes)}, ${s.itemCount})`)
+    .join(" · ");
+  return t("deep.toast.skippedByApp", { apps: appList });
 });
 
 const hasActiveDrawerFilters = computed(
@@ -77,6 +89,10 @@ function isKeepDisabled(item: ScanItem): boolean {
   if (item.module !== "duplicates" || !item.groupId || item.selected) return false;
   const peers = sweep.itemsByModule.duplicates.filter((p) => p.groupId === item.groupId);
   return !peers.some((p) => p.id !== item.id && !p.selected);
+}
+
+function isRowDisabled(item: ScanItem): boolean {
+  return isKeepDisabled(item) || sweep.isItemUnselectable(item);
 }
 
 function toggleSelectAll(): void {
@@ -188,6 +204,26 @@ function toggleSelectAll(): void {
     <span>{{ t("deep.rail.uninstallNotice") }}</span>
   </div>
 
+  <!-- Dismissible skippedByApp Summary Banner -->
+  <div
+    v-if="sweep.lastCleanDone?.skippedByApp?.length && !sweep.skippedSummaryDismissed"
+    class="skipped-banner"
+    role="status"
+  >
+    <div class="skipped-banner-content">
+      <Icon name="warn" :size="13" style="flex-shrink: 0" />
+      <span class="mono-num">{{ skippedSummaryText }}</span>
+    </div>
+    <button
+      type="button"
+      class="btn btn-icon-plain skipped-banner-close"
+      :aria-label="t('app.close')"
+      @click="sweep.dismissSkippedSummary()"
+    >
+      <Icon name="x" :size="12" />
+    </button>
+  </div>
+
   <!-- Inline Scan Progress -->
   <div
     v-if="sweep.scanning && sweep.quickProgress?.module === sweep.activeModule"
@@ -236,7 +272,7 @@ function toggleSelectAll(): void {
                   type="checkbox"
                   class="check-box"
                   :checked="allVisibleSelected"
-                  :disabled="!sweep.filteredItems.length || sweep.cleaning"
+                  :disabled="!selectableVisible.length || sweep.cleaning"
                   :aria-label="t('deep.actions.selectAll')"
                   @change="toggleSelectAll"
                 />
@@ -261,19 +297,28 @@ function toggleSelectAll(): void {
                   type="checkbox"
                   class="check-box"
                   :checked="item.selected"
-                  :disabled="isKeepDisabled(item) || sweep.cleaning"
+                  :disabled="isRowDisabled(item) || sweep.cleaning"
                   :aria-label="item.name"
                   @change="sweep.toggleItem(item.id)"
                 />
               </td>
               <td>
                 <div class="item-title truncate">{{ item.name }}</div>
-                <div class="item-path truncate" :title="item.path">
-                  {{ shortenPath(item.path, 68) }}
+                <div class="item-path-row">
+                  <span class="item-path truncate" :title="item.path">
+                    {{ shortenPath(item.path, 68) }}
+                  </span>
+                  <span
+                    v-if="item.lockedBy?.length"
+                    class="item-locked-app"
+                    :title="item.lockedBy.join(', ')"
+                  >
+                    · {{ item.lockedBy.join(", ") }}
+                  </span>
                 </div>
               </td>
               <td class="col-risk">
-                <div style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap">
+                <div class="risk-badges">
                   <span v-if="item.isKeepCandidate" class="badge badge-caution">
                     {{ t("deep.table.keepBadge") }}
                   </span>
@@ -286,12 +331,35 @@ function toggleSelectAll(): void {
                   <span v-if="!item.isKeepCandidate" class="badge" :class="riskBadgeClass(item.risk)">
                     {{ t(`deep.risk.${item.risk}`) }}
                   </span>
+                  <span v-if="item.readOnly" class="badge badge-caution">
+                    {{ t("deep.table.readOnlyBadge") }}
+                  </span>
+                  <span
+                    v-if="item.lockedBy?.length"
+                    class="badge badge-caution"
+                    :title="item.lockedBy.join(', ')"
+                  >
+                    {{ t("deep.table.lockedBadge") }}
+                  </span>
+                  <span
+                    v-if="item.hasActiveSocket"
+                    class="badge badge-caution"
+                    :title="t('skip.activeSocket')"
+                  >
+                    {{ t("deep.table.activeSocketBadge") }}
+                  </span>
                 </div>
               </td>
               <td class="col-size">
                 <div class="size-cell">
                   <span class="mono-num" style="font-size: 12.5px; color: var(--text-primary)">
                     {{ formatBytes(item.sizeBytes) }}
+                  </span>
+                  <span
+                    v-if="item.logicalSizeBytes != null && item.logicalSizeBytes !== item.sizeBytes"
+                    class="size-logical mono-num"
+                  >
+                    {{ t("deep.table.logicalSizeHint", { size: formatBytes(item.logicalSizeBytes) }) }}
                   </span>
                   <div v-if="item.sizeBytes > 0" class="size-bar">
                     <div
@@ -313,7 +381,7 @@ function toggleSelectAll(): void {
                     {{ t("deep.actions.revealShort") }}
                   </button>
                   <button
-                    v-if="item.module !== 'trash'"
+                    v-if="item.module !== 'trash' && !item.readOnly"
                     type="button"
                     class="row-text-btn"
                     :title="t('deep.actions.whitelist')"

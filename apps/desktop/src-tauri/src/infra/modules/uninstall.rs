@@ -83,6 +83,11 @@ pub fn scan_uninstall(
                 is_keep_candidate: None,
                 project_root: None,
                 idle_days: None,
+                logical_size_bytes: None,
+                locked_by: Vec::new(),
+                has_active_socket: None,
+                read_only: None,
+                skip_reason_key: None,
             });
         }
 
@@ -142,6 +147,11 @@ pub fn scan_uninstall(
                 is_keep_candidate: None,
                 project_root: None,
                 idle_days: None,
+                logical_size_bytes: None,
+                locked_by: Vec::new(),
+                has_active_socket: None,
+                read_only: None,
+                skip_reason_key: None,
             });
         }
     }

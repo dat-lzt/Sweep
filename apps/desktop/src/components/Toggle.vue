@@ -1,5 +1,5 @@
 <script setup lang="ts">
-defineProps<{
+const props = defineProps<{
   modelValue: boolean;
   disabled?: boolean;
   label?: string;
@@ -11,7 +11,9 @@ const emit = defineEmits<{
 
 function onChange(event: Event): void {
   const target = event.target as HTMLInputElement;
-  emit("update:modelValue", target.checked);
+  const next = target.checked;
+  target.checked = props.modelValue;
+  emit("update:modelValue", next);
 }
 </script>
 
