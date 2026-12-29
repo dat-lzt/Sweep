@@ -147,7 +147,7 @@ fn junk_scan_excludes_sensitive_browser_files_and_keeps_cache() {
 
     assert!(!done.cancelled);
     assert_eq!(items.len(), 1);
-    assert!(items[0].path.ends_with("Default/Cache"));
+    assert!(items[0].path.replace('\\', "/").ends_with("Default/Cache"));
     assert_eq!(items[0].risk, RiskLevel::Safe);
     assert!(items[0].selected);
 }
@@ -1686,7 +1686,7 @@ fn diskmap_service_scans_snapshots_and_guards_trash_items() {
     );
     assert!(!done.cancelled);
     assert!(done.error.is_none());
-    assert_eq!(done.root, home.to_string_lossy());
+    assert_eq!(done.root.replace('\\', "/"), home.to_string_lossy().replace('\\', "/"));
     assert_eq!(done.disk_used_bytes, 4000);
     assert_eq!(done.disk_total_bytes, 10_000);
     assert!(done.root_node.is_some());
@@ -1701,7 +1701,10 @@ fn diskmap_service_scans_snapshots_and_guards_trash_items() {
     assert!(many_node.children.iter().any(|c| c.id == "__other__"));
     let snaps = diskmap_store::load_snapshots(&data);
     assert_eq!(snaps.len(), 2);
-    assert_eq!(snaps[1].root, home.to_string_lossy());
+    assert_eq!(
+        snaps[1].root.replace('\\', "/"),
+        home.to_string_lossy().replace('\\', "/")
+    );
 
     // largest_files returns descending and respects limit + generation check
     assert!(svc.largest_files(999, Some(10)).is_empty());
