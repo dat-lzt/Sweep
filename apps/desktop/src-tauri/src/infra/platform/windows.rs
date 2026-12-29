@@ -299,6 +299,10 @@ impl PlatformAdapter for WindowsAdapter {
             .collect()
     }
 
+    fn orphan_residual_dirs(&self) -> Vec<PathBuf> {
+        self.residual_dirs()
+    }
+
     fn running_exe_paths(&self) -> Vec<String> {
         collect_running_exe_paths()
     }

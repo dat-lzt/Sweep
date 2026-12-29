@@ -191,21 +191,38 @@ function buildMockInitScript() {
 
       const uninstallItems = [
         {
-          id: "uninst-app",
+          id: "orphan-oldtool",
           module: "uninstall",
-          category: "installed_app",
-          name: "Demo Studio.app",
-          path: "/Applications/Demo Studio.app",
-          sizeBytes: Math.round(90.4 * GB),
-          modifiedMs: now - 86400_000 * 30,
+          category: "app_residual",
+          name: "Saved Application State · com.removed.OldTool.savedState",
+          path: "/Users/demo/Library/Saved Application State/com.removed.OldTool.savedState",
+          sizeBytes: 180 * MB,
+          modifiedMs: now - 86400_000 * 45,
+          risk: "caution",
+          selected: false,
+          isDir: true,
+          isSymlink: false,
+          descriptionKey: "desc.orphanResidualExact",
+          bundleId: "com.removed.OldTool.savedState",
+          confidence: "exact",
+          idleDays: 45,
+          lockedBy: [],
+        },
+        {
+          id: "orphan-fuzzy",
+          module: "uninstall",
+          category: "app_residual",
+          name: "Application Support · RemovedStudio",
+          path: "/Users/demo/Library/Application Support/RemovedStudio",
+          sizeBytes: 320 * MB,
+          modifiedMs: now - 86400_000 * 90,
           risk: "advanced",
           selected: false,
           isDir: true,
           isSymlink: false,
-          descriptionKey: "desc.installedApp",
-          appName: "Demo Studio",
-          bundleId: "com.demo.studio",
-          confidence: "exact",
+          descriptionKey: "desc.orphanResidualFuzzy",
+          confidence: "fuzzy",
+          idleDays: 90,
           lockedBy: [],
         },
       ];
@@ -492,7 +509,13 @@ function buildMockInitScript() {
                 }
                 if (modules.includes("uninstall")) {
                   emit("sweep://scan-item-batch", { generationId: req.generationId, module: "uninstall", items: uninstallItems });
-                  summaries.push({ module: "uninstall", itemCount: uninstallItems.length, totalBytes: uninstallItems[0].sizeBytes, selectedCount: 0, selectedBytes: 0 });
+                  summaries.push({
+                    module: "uninstall",
+                    itemCount: uninstallItems.length,
+                    totalBytes: uninstallItems.reduce((a, b) => a + b.sizeBytes, 0),
+                    selectedCount: 0,
+                    selectedBytes: 0,
+                  });
                 }
                 emit("sweep://scan-done", {
                   generationId: req.generationId,
@@ -658,12 +681,22 @@ async function main() {
     await assertLayout(page, "W4-dark-1080x720");
     const summaryText = await page.locator(".sidebar-summary-card").textContent();
     if (!summaryText?.includes("可审阅清理空间")) {
-      throw new Error(`Expected honest sidebar label '可审阅清理空间', got: ${summaryText}`);
+      throw new Error(`Expected sidebar label '可审阅清理空间', got: ${summaryText}`);
     }
-    if (summaryText?.includes("97") || summaryText?.includes("90")) {
-      throw new Error(`Uninstall bytes leaked into sidebar cleanup total: ${summaryText}`);
+    const navText = await page.locator(".sidebar-nav").textContent();
+    if (!navText?.includes("应用残留") || navText?.includes("卸载与残留")) {
+      throw new Error(`Expected renamed module '应用残留', got: ${navText}`);
+    }
+    if (!summaryText?.includes("7.7 GB")) {
+      throw new Error(`Expected total to include orphan residuals (7.25 + 0.49 = 7.7 GB), got: ${summaryText}`);
     }
     await page.screenshot({ path: path.join(OUT_DIR, "w4-deep-dark-1080x720.png") });
+    await page.locator(".sidebar-nav").getByRole("tab", { name: /应用残留/ }).click();
+    await page.waitForTimeout(150);
+    await assertLayout(page, "W4-orphans-dark-1080x720");
+    await page.screenshot({ path: path.join(OUT_DIR, "w4-orphans-dark-1080x720.png") });
+    await page.locator(".sidebar-nav").getByRole("tab", { name: /垃圾与缓存/ }).click();
+    await page.waitForTimeout(120);
 
     await page.setViewportSize({ width: 860, height: 580 });
     await page.waitForTimeout(150);

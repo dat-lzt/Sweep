@@ -215,9 +215,10 @@ impl ScanService {
                     dev::scan_dev_with_toolchains(&ctx, &caches, &toolchains, &mut reporter)
                 }
                 ModuleId::Uninstall => {
-                    let apps = adapter.installed_apps();
-                    let residuals = adapter.residual_dirs();
-                    uninstall::scan_uninstall(&ctx, &apps, &residuals, &mut reporter)
+                    let apps = adapter.known_apps_for_orphan_check();
+                    let running = adapter.running_exe_paths();
+                    let orphans = adapter.orphan_residual_dirs();
+                    uninstall::scan_orphan_residuals(&ctx, &apps, &running, &orphans, &mut reporter)
                 }
                 ModuleId::Large => large::scan_large(&ctx, &mut reporter),
                 ModuleId::Duplicates => duplicates::scan_duplicates(&ctx, &mut reporter),

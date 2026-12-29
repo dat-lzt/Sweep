@@ -56,7 +56,13 @@ pub trait PlatformAdapter: Send + Sync {
         Vec::new()
     }
     fn installed_apps(&self) -> Vec<InstalledApp>;
+    fn known_apps_for_orphan_check(&self) -> Vec<InstalledApp> {
+        self.installed_apps()
+    }
     fn residual_dirs(&self) -> Vec<PathBuf>;
+    fn orphan_residual_dirs(&self) -> Vec<PathBuf> {
+        self.residual_dirs()
+    }
     fn running_exe_paths(&self) -> Vec<String>;
     fn running_processes(&self) -> Vec<RunningProcessInfo> {
         collect_running_processes()

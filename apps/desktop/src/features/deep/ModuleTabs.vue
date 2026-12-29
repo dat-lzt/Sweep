@@ -19,13 +19,8 @@ const modules: Array<{ id: ModuleId; icon: IconName }> = [
   { id: "ai", icon: "ai" },
 ];
 
-// Exclude uninstall (currently installed app bundles + live matched data dirs)
-// so sidebar total does not conflate installed software with cleanable space.
 const totalReviewBytes = computed(() =>
-  ALL_MODULES.filter((m) => m !== "uninstall").reduce(
-    (acc, m) => acc + sweep.moduleStats[m].bytes,
-    0,
-  ),
+  ALL_MODULES.reduce((acc, m) => acc + sweep.moduleStats[m].bytes, 0),
 );
 
 function select(mod: ModuleId): void {

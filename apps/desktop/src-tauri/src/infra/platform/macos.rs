@@ -1062,6 +1062,69 @@ impl PlatformAdapter for MacOsAdapter {
         apps
     }
 
+    fn known_apps_for_orphan_check(&self) -> Vec<InstalledApp> {
+        let mut apps = self.installed_apps();
+        let mut seen: HashSet<String> = apps
+            .iter()
+            .map(|a| a.install_path.clone())
+            .collect();
+        let deep_roots = [
+            PathBuf::from("/Applications"),
+            self.home_dir().join("Applications"),
+        ];
+        for root in deep_roots {
+            let Ok(entries) = fs::read_dir(root) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if is_symlink(&p) || !p.is_dir() {
+                    continue;
+                }
+                if p.extension().and_then(|e| e.to_str()) == Some("app") {
+                    continue;
+                }
+                // Check 1 level deeper for vendor folders (e.g. /Applications/Adobe/..., Utilities).
+                let Ok(sub_entries) = fs::read_dir(&p) else {
+                    continue;
+                };
+                for sub in sub_entries.flatten() {
+                    let sp = sub.path();
+                    if sp.extension().and_then(|e| e.to_str()) == Some("app") && sp.is_dir() {
+                        let sp_str = sp.to_string_lossy().to_string();
+                        if seen.insert(sp_str) {
+                            if let Some(app) = read_app_bundle(&sp) {
+                                apps.push(app);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let sys_roots = [
+            PathBuf::from("/System/Applications"),
+            PathBuf::from("/System/Applications/Utilities"),
+            PathBuf::from("/System/Library/CoreServices"),
+        ];
+        for root in sys_roots {
+            let Ok(entries) = fs::read_dir(root) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if p.extension().and_then(|e| e.to_str()) == Some("app") && p.is_dir() {
+                    let p_str = p.to_string_lossy().to_string();
+                    if seen.insert(p_str) {
+                        if let Some(app) = read_app_bundle(&p) {
+                            apps.push(app);
+                        }
+                    }
+                }
+            }
+        }
+        apps
+    }
+
     fn residual_dirs(&self) -> Vec<PathBuf> {
         let lib = self.home_dir().join("Library");
         [
@@ -1071,6 +1134,21 @@ impl PlatformAdapter for MacOsAdapter {
             "Logs",
             "Containers",
             "Saved Application State",
+        ]
+        .iter()
+        .map(|sub| lib.join(sub))
+        .filter(|p| p.is_dir())
+        .collect()
+    }
+
+    fn orphan_residual_dirs(&self) -> Vec<PathBuf> {
+        // Intentionally exclude Caches and Logs (already handled by ModuleId::Junk).
+        let lib = self.home_dir().join("Library");
+        [
+            "Application Support",
+            "Containers",
+            "Saved Application State",
+            "Preferences",
         ]
         .iter()
         .map(|sub| lib.join(sub))

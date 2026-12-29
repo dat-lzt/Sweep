@@ -70,7 +70,7 @@
       "junk": "垃圾与缓存",
       "trash": "废纸篓",
       "dev": "开发者产物",
-      "uninstall": "卸载与残留",
+      "uninstall": "应用残留",
       "large": "大 / 旧文件",
       "duplicates": "重复文件",
       "hygiene": "系统卫生",
@@ -80,7 +80,7 @@
       "junk": "系统、应用与浏览器可重建缓存，已自动排除密码、Cookie、书签与历史。",
       "trash": "废纸篓 / 回收站中的现有项目，清理将直接永久移除。",
       "dev": "包管理器缓存与工程构建产物（node_modules、target、DerivedData 等）。",
-      "uninstall": "已安装应用及其关联残留目录，模糊匹配默认不勾选。",
+      "uninstall": "已卸载应用留下的孤儿数据目录（不含在用应用、Caches 与 Logs），默认不勾选。",
       "large": "超过设定体积阈值的大文件与长期未修改的旧文件。",
       "duplicates": "经三阶段 BLAKE3 校验的重复副本，每组至少保留 1 份。",
       "hygiene": "不包含内容的空目录与失效符号链接（仅解除链接本身）。",
@@ -160,7 +160,7 @@
       "trashNotice": "废纸篓模块条目已在回收站内，清理将直接永久移除。",
       "permanentNotice": "永久删除不可撤销，执行前会弹出二次确认。",
       "dupNotice": "每组重复文件至少保留 1 份，前后端均会强制拦截全删。",
-      "uninstallNotice": "列表含当前已安装应用本体及其关联数据目录（会与缓存统计重叠），默认均不勾选；模糊匹配需人工确认。"
+      "uninstallNotice": "仅扫描已卸载应用的孤儿数据（不含当前已安装软件、Caches 与 Logs），全部默认不勾选；请核对后再清理。"
     },
     "confirm": {
       "permanentTitle": "确认永久删除？",
@@ -212,6 +212,8 @@
     "installedApp": "已安装应用程序本体",
     "residualExact": "按应用标识精准匹配的残留目录",
     "residualFuzzy": "按名称模糊匹配的可能残留（请核对）",
+    "orphanResidualExact": "疑似已卸载应用的关联数据（Bundle ID 未匹配到已安装软件，默认不勾选）",
+    "orphanResidualFuzzy": "疑似已卸载应用的残留目录（按名称模糊判定，请人工核对，默认不勾选）",
     "largeFile": "超过体积阈值的文件",
     "duplicate": "BLAKE3 内容完全一致的重复副本",
     "emptyDir": "不包含任何内容的空目录",

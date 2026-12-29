@@ -70,7 +70,7 @@
       "junk": "Junk & Cache",
       "trash": "Trash",
       "dev": "Dev Artifacts",
-      "uninstall": "Uninstall & Residuals",
+      "uninstall": "App Residuals",
       "large": "Large & Old",
       "duplicates": "Duplicates",
       "hygiene": "Hygiene",
@@ -80,7 +80,7 @@
       "junk": "Rebuildable system, app, and browser caches with sensitive data strictly excluded.",
       "trash": "Items currently inside Trash / Recycle Bin; cleaning removes them permanently.",
       "dev": "Package caches and project build artifacts (node_modules, target, DerivedData).",
-      "uninstall": "Installed applications and matched residual folders; fuzzy matches default off.",
+      "uninstall": "Orphaned data directories left behind by uninstalled apps (excludes installed apps, Caches, and Logs); unchecked by default.",
       "large": "Files above your size threshold and items untouched for a long time.",
       "duplicates": "Byte-identical copies verified via 3-stage BLAKE3; 1 copy is always kept.",
       "hygiene": "Empty folders and dangling symlinks (unlinks only the link itself).",
@@ -160,7 +160,7 @@
       "trashNotice": "Items in Trash are removed permanently when cleaned.",
       "permanentNotice": "Permanent deletion cannot be undone and requires confirmation.",
       "dupNotice": "At least 1 copy per duplicate group is always kept.",
-      "uninstallNotice": "Includes installed app bundles and matched live data dirs (may overlap cache stats). All items default unchecked; verify fuzzy matches."
+      "uninstallNotice": "Scans orphaned data from uninstalled apps only (excludes installed apps, Caches, and Logs). All items default unchecked; review before removing."
     },
     "confirm": {
       "permanentTitle": "Delete permanently?",
@@ -212,6 +212,8 @@
     "installedApp": "Installed application bundle",
     "residualExact": "Residual folder matched exactly by bundle identifier",
     "residualFuzzy": "Possible residual matched loosely by name (review carefully)",
+    "orphanResidualExact": "Orphaned app data whose bundle ID is no longer installed (unchecked by default)",
+    "orphanResidualFuzzy": "Possible orphaned residual matched by folder name (review carefully; unchecked by default)",
     "largeFile": "File exceeding size threshold",
     "duplicate": "Byte-identical duplicate verified with BLAKE3",
     "emptyDir": "Directory containing no files or folders",

@@ -4,6 +4,30 @@
 
 应用标识：`app.sweep.desktop` · 当前版本：`0.1.0`
 
+## 界面预览
+
+> 以下截图由 `pnpm ui-smoke` 渲染当前构建产物生成（示例数据，深浅双主题对齐）。
+
+| 一键清理（深色） | 深度清理 · 垃圾与缓存（深色） |
+| :---: | :---: |
+| ![一键清理深色模式](docs/assets/screenshots/quick-idle-dark.png) | ![深度清理深色模式](docs/assets/screenshots/deep-clean-dark.png) |
+
+| 深度清理 · 垃圾与缓存（浅色） | 深度清理 · 应用残留（孤儿数据） |
+| :---: | :---: |
+| ![深度清理浅色模式](docs/assets/screenshots/deep-clean-light.png) | ![应用残留深色模式](docs/assets/screenshots/deep-orphans-dark.png) |
+
+| 软件管理 | 磁盘空间分析（Treemap） |
+| :---: | :---: |
+| ![软件管理](docs/assets/screenshots/apps-dark.png) | ![磁盘分析 Treemap](docs/assets/screenshots/diskmap-dark.png) |
+
+| 系统状态与进程 | 效率工具弹窗 |
+| :---: | :---: |
+| ![系统状态与进程](docs/assets/screenshots/status-dark.png) | ![效率工具弹窗](docs/assets/screenshots/utilities-dark.png) |
+
+<p align="center">
+  <img src="docs/assets/screenshots/tray-popover-dark.png" alt="状态栏下拉监控面板" width="320" />
+</p>
+
 ## 核心能力（五入口工作台）
 
 - **清理（`一键 / 深度` 双模式）**
@@ -12,7 +36,7 @@
     1. `junk` 垃圾与缓存（严格排除书签、Cookie、密码、会话与历史）
     2. `trash` 废纸篓 / 回收站（单独确认后直接清空）
     3. `dev` 开发者产物与包管理器缓存（`node_modules`、`target`、`.gradle`、`build`、`DerivedData`、npm/pnpm/yarn/pip/cargo/go/Homebrew）
-    4. `uninstall` 应用卸载与残留（区分 `exact` 精准匹配与默认不勾选的 `fuzzy` 模糊匹配）
+    4. `uninstall` 应用残留（仅扫描已卸载应用留下的孤儿数据目录与 `.savedState`/`.plist`，排除已安装应用本体、`Caches` 与 `Logs`；区分 `exact` 反向域名与 `fuzzy` 模糊目录名，全部默认不勾选）
     5. `large` 大文件与旧文件（按最小体积与未修改天数筛选）
     6. `duplicates` 重复文件（size → 64KB 头尾采样 → 全量 `BLAKE3`；前后端双重兜底每组至少保留 1 份）
     7. `hygiene` 系统卫生（空目录与失效符号链接）
@@ -38,8 +62,9 @@
 ```text
 apps/desktop/       # Tauri 2 + Vue 3.5 + Pinia + Rust 单向分层桌面应用
 packages/contracts/ # 共享 IPC 命令名（49）、事件名（11）、DTO、错误码与设置 schema
-scripts/            # check.sh（全量质量门闩）/ make-dmg.sh（macOS DMG）
+scripts/            # check.sh（L0–L1 门闩）/ ui-smoke.mjs（L2 截图烟雾）/ make-dmg.sh（macOS DMG）
 .github/workflows/  # ci.yml（契约/前端 + macOS/Windows clippy+test）与 release.yml（三端打包草稿 Release）
+docs/assets/        # README 界面预览截图
 docs/contracts/     # IPC 契约单一事实源（随代码同提交演进）
 docs/superpowers/   # 研发实施计划
 .kb.json            # 知识库联动元信息（不含私有路径）
@@ -59,12 +84,13 @@ AGENTS.md           # 研发硬门闩与安全红线
 ```bash
 pnpm install
 pnpm dev                                              # 启动 Tauri 桌面开发窗口
-bash scripts/check.sh                                 # 49 IPC / 622 i18n 一致性 + clippy + cargo test + typecheck + lint + vitest + vite build
+bash scripts/check.sh                                 # 49 IPC / 13 ErrorCode / 626 i18n 一致性 + clippy + cargo test + typecheck + lint + vitest + vite build
+pnpm ui-smoke                                         # Playwright L2 布局断言与深浅色截图回归（输出至 tmp/ui-smoke/）
 pnpm --filter @sweep/desktop tauri build --bundles app
 bash scripts/make-dmg.sh                              # 生成并 ad-hoc 签名 macOS DMG
 ```
 
 ### GitHub 自动构建与发布
 
-- **CI（`.github/workflows/ci.yml`）**：每次 push / PR 到 `main` 自动运行契约与双语一致性、前端校验，并在 `macos-14` 与 `windows-latest` 执行 `cargo clippy -- -D warnings` 与 `cargo test`。
+- **CI（`.github/workflows/ci.yml`）**：每次 push / PR 到 `main` 自动运行契约与双语一致性、前端校验，并在 `macos-15` 与 `windows-latest` 执行 `cargo clippy -- -D warnings` 与 `cargo test`。
 - **Release（`.github/workflows/release.yml`）**：推送 `v*` 标签或手动触发 `workflow_dispatch`，自动构建 `macos-arm64`（DMG）、`macos-x64`（DMG）与 `windows-x64`（NSIS / MSI），生成 `SHA256SUMS.txt` 并创建 **Draft GitHub Release**。未配置签名 Secrets 时自动跳过正式公证并回退至本地签名。
