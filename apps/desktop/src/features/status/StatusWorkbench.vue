@@ -168,18 +168,11 @@ onUnmounted(() => {
 
 <template>
   <main class="status-shell">
-    <div class="status-header">
-      <div class="status-header-meta">
-        <span class="status-header-title">{{ t("nav.status") }}</span>
-        <span v-if="snap" class="status-header-sub mono-num">
-          <template v-if="snap.chipName">{{ snap.chipName }} · </template>{{ t("status.uptimeFormat", { value: formatUptime(snap.uptimeSecs) }) }}
-        </span>
-      </div>
-
+    <div class="status-header status-header-compact">
       <div class="status-header-actions">
         <button
           type="button"
-          class="btn btn-sm"
+          class="btn btn-sm btn-ghost"
           @click="statusStore.openStaleDev()"
         >
           <Icon name="terminal" :size="13" />
@@ -187,7 +180,7 @@ onUnmounted(() => {
         </button>
         <button
           type="button"
-          class="btn btn-sm"
+          class="btn btn-sm btn-ghost"
           :disabled="doctorStore.loading"
           @click="doctorStore.generate()"
         >
@@ -196,7 +189,7 @@ onUnmounted(() => {
         </button>
         <button
           type="button"
-          class="btn btn-sm btn-icon"
+          class="btn btn-icon-plain"
           :title="t('status.refresh')"
           :aria-label="t('status.refresh')"
           @click="refreshNow"

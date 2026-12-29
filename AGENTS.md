@@ -7,26 +7,29 @@
 本仓是 **Sweep** 的研发仓，接口契约与代码实现以本仓为准（见 [`.kb.json`](.kb.json) 与 [`docs/contracts/`](docs/contracts/)）。产品 PRD、视觉规范 `DESIGN.md` 与 Stitch 原型快照由维护者知识库（项目 ID：`sweep`）统一管理。
 
 - **定位方式**：按 `KB_ROOT` 环境变量 → `~/.config/lzt-kb/config.json` → 同级目录 `../lzt-knowledge` 顺序查找；命中后，涉及产品规则、新页面、交互或视觉改动时，先运行 `kb context sweep` 或读取对应 `projects/sweep/` 目录。
+- **标准流程真源**：跨项目六阶段闭环、Stitch 双向同步铁律与 L0–L3 精细测试标准统一见本地知识库 `ai/sop-dev-and-testing-gates.md`；本文件仅固化 **Sweep** 本仓具体命令、分层与安全红线。
 - **降级规则**：若当前环境未配置本地知识库，仅依据本仓 [`docs/contracts/`](docs/contracts/)、现有 `apps/desktop/src/styles/tokens.css`、组件与公开文档链接（如有）继续研发，并在交付说明中注明「未读取私有知识库，涉及 PRD/视觉变动请人工核对」。
 - **回写闭环**：当已合入的改动变更了需求状态、交互口径或 Stitch 页面且本地存在知识库时，同步更新知识库 `projects/sweep/` 中对应文档的 `status` / `updated` 字段（不再在本仓重建 `.stitch/`）。
 
 ## 一、标准研发流程（不可跳步）
 
-1. **PRD 与设计对齐（知识库 `projects/sweep/`）**：
-   - 先核对知识库中的 `prd/`、`design/DESIGN.md` 与 `stitch/`（未配置本地知识库时按降级规则先查本仓契约与 `tokens.css`）。
-   - **所有重要页面、弹窗、状态与 App Logo 设计/重设计必须先在 Sweep 专属 Stitch 项目中由 Stitch 设计代理完成设计并经确认，再同步落地代码。**
+1. **PRD 与设计对齐（知识库 `projects/sweep/` + Stitch 双向同步）**：
+   - 先核对知识库中的 `prd/`、`design/DESIGN.md` 与 `stitch/`（未配置本地知识库时按降级规则先查本仓契约与 `tokens.css`）；**修改 Stitch 前必须先读取最新 `DESIGN.md` 与相关 Spec，避免纯视觉改版与已落地功能脱节**。
+   - **所有重要页面、弹窗、状态与 App Logo 设计/重设计必须先在 Sweep 专属 Stitch 项目中由 Stitch 设计代理完成设计并经确认，再同步落地代码；功能/文案/清单变动后同一轮同步文档、画板与快照。**
 2. **契约先行**：所有新增/修改 Tauri 命令、DTO、错误码必须同步更新：
    - `packages/contracts/src/index.ts`
    - `apps/desktop/src-tauri/permissions/app.toml`
    - `apps/desktop/src-tauri/src/lib.rs`（`generate_handler![]`）
    - [`docs/contracts/02-ipc-contract.md`](docs/contracts/02-ipc-contract.md)
-3. **分层实现与双语**：
+3. **Plan → 分层实现与双语**：
+   - 较大改动先在 `docs/superpowers/plans/` 写实施计划，确认后再分步实现。
    - Rust 严格单向依赖：`commands/ → services/ → domain/ ← infra/`（`domain/` 严禁依赖 `tauri` 或任何文件系统 I/O）。
    - Vue 严格单向依赖：`features/ → components/ → composables/ → stores/ → lib/ → i18n/ + styles/`。
-   - 后端禁止硬编码中文错误文案，统一返回 `SweepError { code, module, detail, retryable }`；`zh-CN.json` 与 `en.json` 键集合必须完全一致。
-4. **验收与打包回测**：
-   - 提交前执行 `bash scripts/check.sh`。
-   - 改动 UI 或打包后必须做实图检查与安装包校验（`codesign --verify --deep --strict`、`hdiutil verify`）。
+   - 后端禁止硬编码中文错误文案，统一返回 `SweepError { code, module, detail, retryable }`；`zh-CN.json` 与 `en.json` 键集合、占位符 `{param}` 与 `ErrorCode` 映射必须完全一致（严禁空值与繁体中文）。
+4. **L0–L3 验收与打包回测**：
+   - 提交前执行 `bash scripts/check.sh`（覆盖 IPC 命令三端对齐、`ErrorCode` 100% 双语映射、空值/占位符/繁体字扫描、`clippy -D warnings`、`cargo test`、类型检查、ESLint、Vitest、`vite build`）。
+   - 改动 UI 布局、主题、弹窗或交互态后，必须执行 `pnpm build && pnpm ui-smoke`（Playwright 驱动本机 Chrome 校验核心页面 × 深浅双主题 × `1080×720` / `860×580` 无溢出、无重叠、不裁切、零控制台报错）并目视核对截图。
+   - 改动窗口可见行为或打包后必须做 WKWebView / WebView2 实机检查与安装包校验（`codesign --verify --deep --strict`、`hdiutil verify`）。
 
 ## 二、安全红线（Sweep 2.0 修订版）
 

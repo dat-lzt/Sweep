@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
-import type { Appearance, Mode, TopTab } from "@sweep/contracts";
+import { computed, onMounted, onUnmounted, ref } from "vue";
+import type { Appearance, TopTab } from "@sweep/contracts";
 import BrandMark from "./components/BrandMark.vue";
 import Icon, { type IconName } from "./components/Icon.vue";
 import ConfirmPermanentModal from "./components/ConfirmPermanentModal.vue";
@@ -15,6 +15,9 @@ import DoctorDialog from "./features/status/DoctorDialog.vue";
 import HistoryDialog from "./features/history/HistoryDialog.vue";
 import SettingsDialog from "./features/settings/SettingsDialog.vue";
 import AboutDialog from "./features/about/AboutDialog.vue";
+import UtilitiesDialog from "./features/utilities/UtilitiesDialog.vue";
+import CleanScreenOverlay from "./features/utilities/CleanScreenOverlay.vue";
+import TrayPopoverView from "./features/utilities/TrayPopoverView.vue";
 import { useSettingsStore } from "./stores/settings";
 import { useSweepStore } from "./stores/sweep";
 import { useShellStore } from "./stores/shell";
@@ -22,6 +25,8 @@ import { useAppsStore } from "./stores/apps";
 import { useDiskMapStore } from "./stores/diskmap";
 import { useStatusStore } from "./stores/status";
 import { useDoctorStore } from "./stores/doctor";
+import { useUtilitiesStore } from "./stores/utilities";
+import { onOpenCleanScreen } from "./lib/api";
 import { useThemeAndLocale } from "./composables/useThemeAndLocale";
 import { useShortcuts } from "./composables/useShortcuts";
 import { t } from "./i18n";
@@ -33,10 +38,17 @@ const appsStore = useAppsStore();
 const diskmapStore = useDiskMapStore();
 const statusStore = useStatusStore();
 const doctorStore = useDoctorStore();
+const utilitiesStore = useUtilitiesStore();
+let unlistenCleanScreen: (() => void) | null = null;
 
 const showHistory = ref(false);
 const showSettings = ref(false);
 const showAbout = ref(false);
+const showUtilities = ref(false);
+
+const isTrayPopoverMode =
+  typeof window !== "undefined" &&
+  new URLSearchParams(window.location.search).get("view") === "tray";
 
 const navTabs: { id: TopTab; labelKey: string; icon: IconName }[] = [
   { id: "clean", labelKey: "nav.clean", icon: "spark" },
@@ -61,11 +73,6 @@ function cycleTheme(): void {
   void settingsStore.update({ appearance: next });
 }
 
-function setMode(next: Mode): void {
-  if (sweep.scanning || sweep.cleaning || sweep.mode === next) return;
-  sweep.setMode(next);
-}
-
 useShortcuts({
   onEscape: () => {
     if (sweep.confirmModal.open) {
@@ -86,6 +93,8 @@ useShortcuts({
       showSettings.value = false;
     } else if (showAbout.value) {
       showAbout.value = false;
+    } else if (showUtilities.value) {
+      showUtilities.value = false;
     }
   },
   onRescan: () => {
@@ -100,13 +109,32 @@ useShortcuts({
 
 onMounted(async () => {
   await settingsStore.init();
+  if (isTrayPopoverMode) return;
   sweep.hydrateFromSettings();
   await Promise.all([sweep.refreshHistory(), shell.initCapabilities()]);
+  try {
+    unlistenCleanScreen = await onOpenCleanScreen(() => {
+      utilitiesStore.startCleanScreen();
+    });
+  } catch {
+    // Non-fatal in browser preview
+  }
+});
+
+onUnmounted(() => {
+  if (unlistenCleanScreen) {
+    unlistenCleanScreen();
+    unlistenCleanScreen = null;
+  }
 });
 </script>
 
 <template>
-  <div class="shell">
+  <template v-if="isTrayPopoverMode">
+    <TrayPopoverView />
+    <CleanScreenOverlay />
+  </template>
+  <div v-else class="shell">
     <!-- Layered Optical Atmospheric Light Field -->
     <div aria-hidden="true" class="ambient-layer">
       <div class="ambient-grid" />
@@ -115,18 +143,15 @@ onMounted(async () => {
       <div class="ambient-orb-center" />
     </div>
 
-    <header class="topbar">
-      <div class="brand">
-        <BrandMark :size="24" />
-        <strong>{{ t("app.name") }}</strong>
-        <span class="offline-dot-label">
-          <span class="offline-dot" role="status" :aria-label="t('app.localBadge')" />
-          <span>{{ t("app.localBadge") }}</span>
-        </span>
-      </div>
+    <!-- Option B macOS Overlay: transparent 32px window-control strip + 56px nav row -->
+    <div class="window-drag-bar" data-tauri-drag-region />
+
+    <header class="topbar" data-tauri-drag-region>
+      <div class="topbar-spacer" data-tauri-drag-region aria-hidden="true" />
 
       <div class="topbar-center">
-        <div class="seg seg-pill topbar-nav-seg" role="tablist">
+        <nav class="seg seg-pill topbar-nav-seg" role="tablist" :aria-label="t('app.name')">
+          <BrandMark :size="30" circle class="topbar-brand-medallion" />
           <button
             v-for="tab in navTabs"
             :key="tab.id"
@@ -137,13 +162,21 @@ onMounted(async () => {
             :class="{ active: shell.activeTab === tab.id }"
             @click="shell.setTab(tab.id)"
           >
-            <Icon :name="tab.icon" :size="13" />
             <span>{{ t(tab.labelKey) }}</span>
           </button>
-        </div>
+        </nav>
       </div>
 
       <div class="topbar-actions">
+        <button
+          type="button"
+          class="btn btn-icon"
+          :title="t('utilities.title')"
+          :aria-label="t('utilities.title')"
+          @click="showUtilities = true"
+        >
+          <Icon name="layers" :size="15" />
+        </button>
         <button
           type="button"
           class="btn btn-icon"
@@ -183,33 +216,6 @@ onMounted(async () => {
       </div>
     </header>
 
-    <nav v-if="shell.activeTab === 'clean'" class="clean-subbar" :aria-label="t('nav.clean')">
-      <div class="seg seg-pill clean-subbar-seg" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="sweep.mode === 'quick'"
-          class="seg-btn"
-          :class="{ active: sweep.mode === 'quick' }"
-          :disabled="sweep.scanning || sweep.cleaning"
-          @click="setMode('quick')"
-        >
-          {{ t("app.modeQuick") }}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="sweep.mode === 'deep'"
-          class="seg-btn"
-          :class="{ active: sweep.mode === 'deep' }"
-          :disabled="sweep.scanning || sweep.cleaning"
-          @click="setMode('deep')"
-        >
-          {{ t("app.modeDeep") }}
-        </button>
-      </div>
-    </nav>
-
     <div class="shell-content">
       <Transition name="fade-slide" mode="out-in">
         <QuickWorkbench v-if="shell.activeTab === 'clean' && sweep.mode === 'quick'" key="quick" />
@@ -226,6 +232,8 @@ onMounted(async () => {
     <HistoryDialog :open="showHistory" @close="showHistory = false" />
     <SettingsDialog :open="showSettings" @close="showSettings = false" />
     <AboutDialog :open="showAbout" @close="showAbout = false" />
+    <UtilitiesDialog :open="showUtilities" @close="showUtilities = false" />
+    <CleanScreenOverlay />
     <DoctorDialog />
 
     <ConfirmPermanentModal

@@ -34,9 +34,18 @@ import {
   type StartupEntry,
   type StatusSnapshot,
   type SystemInfo,
+  type ExternalVolume,
+  type KeepAwakeMode,
+  type KeepAwakeStatus,
+  type PrivacyStatus,
   type TrayConfig,
   type UninstallRequest,
   type UninstallResult,
+  type UpdateCheckResult,
+  type UpdateRunDonePayload,
+  type UpdateRunProgressPayload,
+  type UpdateRunRequest,
+  type UpdateRunResponse,
 } from "@sweep/contracts";
 
 export function inTauri(): boolean {
@@ -431,6 +440,117 @@ export function onDiskMapDone(cb: (p: DiskMapDonePayload) => void): Promise<Unli
   return listen<DiskMapDonePayload>(EVENTS.diskmapDone, (e) => cb(e.payload));
 }
 
+export async function updatesCheck(oneTimeConsent = false): Promise<UpdateCheckResult> {
+  if (!inTauri()) {
+    return {
+      generationId: 1,
+      checkedAtMs: Date.now(),
+      entries: [],
+      sourceErrors: [],
+      selfUpdate: {
+        enabled: false,
+        checked: false,
+        currentVersion: "0.1.0",
+        latestVersion: null,
+        hasUpdate: false,
+        reasonKey: "updates.selfUpdateNotConfigured",
+      },
+    };
+  }
+  return invoke<UpdateCheckResult>("updates_check", { oneTimeConsent });
+}
+
+export async function updatesRun(request: UpdateRunRequest): Promise<UpdateRunResponse> {
+  if (!inTauri()) {
+    return { generationId: request.generationId };
+  }
+  return invoke<UpdateRunResponse>("updates_run", { request: plain(request) });
+}
+
+export async function updatesCancel(generationId: number): Promise<void> {
+  if (!inTauri()) return;
+  await invoke("updates_cancel", { generationId });
+}
+
+export async function updatesIgnore(
+  id: string,
+  version?: string | null,
+): Promise<SettingsV1> {
+  if (!inTauri()) {
+    const base = defaultSettings();
+    base.ignoredUpdates = [{ id, ...(version ? { version } : {}) }];
+    return base;
+  }
+  return invoke<SettingsV1>("updates_ignore", {
+    id,
+    version: version ?? null,
+  });
+}
+
+export async function updatesUnignore(id: string): Promise<SettingsV1> {
+  if (!inTauri()) return defaultSettings();
+  return invoke<SettingsV1>("updates_unignore", { id });
+}
+
+export async function utilitiesGetKeepAwake(): Promise<KeepAwakeStatus> {
+  if (!inTauri()) {
+    return { active: false, mode: "off", supported: false, reasonKey: "utilities.keepAwakeUnsupported" };
+  }
+  return invoke<KeepAwakeStatus>("utilities_get_keep_awake");
+}
+
+export async function utilitiesSetKeepAwake(mode: KeepAwakeMode): Promise<KeepAwakeStatus> {
+  if (!inTauri()) {
+    return { active: false, mode: "off", supported: false, reasonKey: "utilities.keepAwakeUnsupported" };
+  }
+  return invoke<KeepAwakeStatus>("utilities_set_keep_awake", { mode });
+}
+
+export async function utilitiesListVolumes(): Promise<ExternalVolume[]> {
+  if (!inTauri()) return [];
+  return invoke<ExternalVolume[]>("utilities_list_volumes");
+}
+
+export async function utilitiesEjectVolume(deviceId: string): Promise<void> {
+  if (!inTauri()) return;
+  await invoke("utilities_eject_volume", { deviceId });
+}
+
+export async function utilitiesPrivacyStatus(): Promise<PrivacyStatus> {
+  if (!inTauri()) {
+    return {
+      cameraActive: false,
+      microphoneActive: false,
+      supported: false,
+      reasonKey: "utilities.privacyUnsupported",
+    };
+  }
+  return invoke<PrivacyStatus>("utilities_privacy_status");
+}
+
+export async function utilitiesToggleTrayPopover(
+  action?: "toggle" | "openMain" | "openCleanScreen" | "quit",
+): Promise<void> {
+  if (!inTauri()) return;
+  await invoke("utilities_toggle_tray_popover", { action: action ?? "toggle" });
+}
+
 export function onStatusTick(cb: (payload: StatusSnapshot) => void): Promise<UnlistenFn> {
   return listen<StatusSnapshot>(EVENTS.statusTick, (e) => cb(e.payload));
+}
+
+export function onUpdatesProgress(
+  cb: (payload: UpdateRunProgressPayload) => void,
+): Promise<UnlistenFn> {
+  return listen<UpdateRunProgressPayload>(EVENTS.updatesProgress, (e) => cb(e.payload));
+}
+
+export function onUpdatesDone(
+  cb: (payload: UpdateRunDonePayload) => void,
+): Promise<UnlistenFn> {
+  return listen<UpdateRunDonePayload>(EVENTS.updatesDone, (e) => cb(e.payload));
+}
+
+export function onOpenCleanScreen(cb: () => void): Promise<UnlistenFn> {
+  return listen(EVENTS.openCleanScreen, () => cb());
 }

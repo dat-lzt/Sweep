@@ -10,6 +10,8 @@ use crate::services::optimize_service::OptimizeService;
 use crate::services::scan_service::ScanService;
 use crate::services::startup_service::StartupService;
 use crate::services::status_service::StatusService;
+use crate::services::updates_service::UpdatesService;
+use crate::services::utilities_service::UtilitiesService;
 
 pub mod commands;
 pub mod domain;
@@ -50,6 +52,8 @@ pub fn run() {
     let optimize_service = Arc::new(OptimizeService::new());
     let status_service = Arc::new(StatusService::new());
     let doctor_service = Arc::new(DoctorService::new());
+    let updates_service = Arc::new(UpdatesService::new());
+    let utilities_service = Arc::new(UtilitiesService::new());
     let tray_state = infra::tray::TrayState::default();
 
     tauri::Builder::default()
@@ -63,6 +67,8 @@ pub fn run() {
         .manage(optimize_service)
         .manage(status_service)
         .manage(doctor_service)
+        .manage(updates_service)
+        .manage(utilities_service)
         .manage(tray_state)
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -127,6 +133,17 @@ pub fn run() {
             commands::status::status_kill_process,
             commands::status::tray_set_config,
             commands::doctor::doctor_generate_report,
+            commands::updates::updates_check,
+            commands::updates::updates_run,
+            commands::updates::updates_cancel,
+            commands::updates::updates_ignore,
+            commands::updates::updates_unignore,
+            commands::utilities::utilities_get_keep_awake,
+            commands::utilities::utilities_set_keep_awake,
+            commands::utilities::utilities_list_volumes,
+            commands::utilities::utilities_eject_volume,
+            commands::utilities::utilities_privacy_status,
+            commands::utilities::utilities_toggle_tray_popover,
         ])
         .run(tauri::generate_context!())
         .expect("Failed to run Sweep application");

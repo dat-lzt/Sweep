@@ -8,8 +8,12 @@
     "build": "pnpm --filter @sweep/contracts typecheck && pnpm --filter @sweep/desktop build",
     "lint": "pnpm --filter @sweep/desktop lint",
     "test": "pnpm --filter @sweep/desktop test",
+    "ui-smoke": "node scripts/ui-smoke.mjs",
     "check": "bash scripts/check.sh",
     "dist": "PATH=\"$HOME/.cargo/bin:$PATH\" pnpm --filter @sweep/desktop tauri build && bash scripts/make-dmg.sh"
   },
-  "packageManager": "pnpm@10.5.2+sha1.ca68c0441df195b7e2992f1d1cb12fb731f82d78"
+  "packageManager": "pnpm@10.5.2+sha1.ca68c0441df195b7e2992f1d1cb12fb731f82d78",
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
+  }
 }

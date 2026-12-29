@@ -132,6 +132,11 @@ async function removeWhite(dir: string): Promise<void> {
   await settingsStore.removeWhitelistPath(dir);
 }
 
+async function clearIgnoredUpdates(): Promise<void> {
+  await patch({ ignoredUpdates: [] });
+  sweep.showToast(t("updates.settingsIgnoredCleared"));
+}
+
 async function resetAll(): Promise<void> {
   try {
     await settingsStore.reset();
@@ -386,6 +391,50 @@ async function resetAll(): Promise<void> {
             :label="t('settings.trafficTracking')"
             @update:model-value="(v) => patchTray({ trafficTrackingEnabled: v })"
           />
+        </div>
+      </div>
+    </div>
+
+    <!-- Software Updates (Optional Network) -->
+    <div>
+      <div class="group-title">{{ t("updates.settingsSection") }}</div>
+      <div class="group-card">
+        <div class="group-row">
+          <div class="group-meta">
+            <strong>{{ t("updates.settingsNetworkTitle") }}</strong>
+            <span>{{ t("updates.settingsNetworkDesc") }}</span>
+          </div>
+          <Toggle
+            :model-value="settingsStore.settings.updatesNetworkEnabled"
+            :label="t('updates.settingsNetworkTitle')"
+            @update:model-value="(v) => patch({ updatesNetworkEnabled: v })"
+          />
+        </div>
+
+        <div class="group-row">
+          <div class="group-meta">
+            <strong>{{ t("updates.settingsSelfUpdateTitle") }}</strong>
+            <span>{{ t("updates.settingsSelfUpdateDesc") }}</span>
+          </div>
+          <Toggle
+            :model-value="settingsStore.settings.selfUpdateCheckEnabled"
+            :label="t('updates.settingsSelfUpdateTitle')"
+            @update:model-value="(v) => patch({ selfUpdateCheckEnabled: v })"
+          />
+        </div>
+
+        <div class="group-row">
+          <div class="group-meta">
+            <strong>{{ t("updates.settingsClearIgnored", { count: settingsStore.settings.ignoredUpdates.length }) }}</strong>
+          </div>
+          <button
+            type="button"
+            class="btn btn-sm"
+            :disabled="settingsStore.settings.ignoredUpdates.length === 0"
+            @click="clearIgnoredUpdates"
+          >
+            {{ t("app.reset") }}
+          </button>
         </div>
       </div>
     </div>

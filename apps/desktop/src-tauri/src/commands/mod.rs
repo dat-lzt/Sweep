@@ -9,3 +9,5 @@ pub mod scan;
 pub mod startup;
 pub mod status;
 pub mod system;
+pub mod updates;
+pub mod utilities;

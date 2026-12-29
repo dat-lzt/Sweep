@@ -25,13 +25,21 @@ use crate::domain::startup::{
     StartupKind, StartupScope,
 };
 use crate::domain::types::{MatchConfidence, ModuleId, OsKind};
+use crate::domain::updates::{
+    parse_brew_outdated_json, parse_mas_outdated, parse_npm_outdated_json, UpdateEntry,
+    UpdateSource, UpdateSourceError,
+};
+use crate::domain::utilities::{
+    is_valid_disk_device_id, parse_diskutil_external_json, ExternalVolume, PrivacyStatus,
+};
 use crate::infra::app_icon_cache::macos_bundle_icon_path;
 use crate::infra::fs_safe::is_symlink;
 use crate::infra::macho::detect_macho_arch;
 use crate::infra::platform::{
-    collect_running_exe_paths, discover_rustup_toolchains, run_cmd_output_with_status,
-    run_cmd_output_with_timeout, run_cmd_status_with_timeout, stable_prefixed_id,
-    system_time_to_ms, unix_disk_usage_bytes, NamedLocation, PlatformAdapter,
+    build_update_command_args, classify_update_error, collect_running_exe_paths,
+    discover_rustup_toolchains, extract_sparkle_entry_from_json, run_cmd_output_with_status,
+    run_cmd_output_with_stderr, run_cmd_output_with_timeout, run_cmd_status_with_timeout,
+    stable_prefixed_id, system_time_to_ms, unix_disk_usage_bytes, NamedLocation, PlatformAdapter,
 };
 use crate::infra::scanner::{dir_size_stats_no_follow, file_size_stats};
 use crate::infra::trash_ops::move_to_trash;
@@ -1727,6 +1735,352 @@ impl PlatformAdapter for MacOsAdapter {
             )),
             _ => Err(SweepError::io(None, format!("kill_failed:{pid}"))),
         }
+    }
+
+    fn check_updates(&self, include_ai_cli: bool) -> (Vec<UpdateEntry>, Vec<UpdateSourceError>) {
+        let mut entries = Vec::new();
+        let mut errors = Vec::new();
+        let read_timeout = Duration::from_secs(30);
+
+        if let Some(brew) = resolve_macos_cli("brew") {
+            for args in [
+                ["outdated", "--formula", "--json=v2"],
+                ["outdated", "--cask", "--json=v2"],
+            ] {
+                let mut cmd = Command::new(&brew);
+                cmd.args(args);
+                match run_cmd_output_with_stderr(&mut cmd, read_timeout) {
+                    Some((true, stdout, _)) => {
+                        let text = String::from_utf8_lossy(&stdout);
+                        match parse_brew_outdated_json(&text) {
+                            Ok(mut parsed) => entries.append(&mut parsed),
+                            Err(detail) => errors.push(UpdateSourceError {
+                                source: UpdateSource::Homebrew,
+                                reason_key: "updates.sourceFailed".to_string(),
+                                detail: Some(detail),
+                            }),
+                        }
+                    }
+                    Some((false, _stdout, stderr)) => {
+                        let err = classify_update_error(
+                            UpdateSource::Homebrew,
+                            &String::from_utf8_lossy(&stderr),
+                        );
+                        errors.push(UpdateSourceError {
+                            source: UpdateSource::Homebrew,
+                            reason_key: "updates.sourceFailed".to_string(),
+                            detail: err.detail,
+                        });
+                    }
+                    None => errors.push(UpdateSourceError {
+                        source: UpdateSource::Homebrew,
+                        reason_key: "updates.sourceTimeout".to_string(),
+                        detail: None,
+                    }),
+                }
+            }
+        }
+
+        if let Some(mas) = resolve_macos_cli("mas") {
+            let mut cmd = Command::new(&mas);
+            cmd.arg("outdated");
+            match run_cmd_output_with_stderr(&mut cmd, read_timeout) {
+                Some((true, stdout, _)) => {
+                    let text = String::from_utf8_lossy(&stdout);
+                    entries.append(&mut parse_mas_outdated(&text));
+                }
+                Some((false, _stdout, stderr)) => {
+                    let err = classify_update_error(
+                        UpdateSource::Mas,
+                        &String::from_utf8_lossy(&stderr),
+                    );
+                    errors.push(UpdateSourceError {
+                        source: UpdateSource::Mas,
+                        reason_key: "updates.sourceFailed".to_string(),
+                        detail: err.detail,
+                    });
+                }
+                None => errors.push(UpdateSourceError {
+                    source: UpdateSource::Mas,
+                    reason_key: "updates.sourceTimeout".to_string(),
+                    detail: None,
+                }),
+            }
+        }
+
+        if include_ai_cli {
+            if let Some(npm) = resolve_macos_cli("npm") {
+                let mut cmd = Command::new(&npm);
+                prepend_bin_dir_to_path(&mut cmd, &npm);
+                cmd.args(["outdated", "-g", "--json"]);
+                match run_cmd_output_with_stderr(&mut cmd, read_timeout) {
+                    // npm exits with status 1 when outdated packages exist.
+                    Some((_ok, stdout, stderr)) => {
+                        let text = String::from_utf8_lossy(&stdout);
+                        if !text.trim().is_empty() {
+                            match parse_npm_outdated_json(&text) {
+                                Ok(mut parsed) => entries.append(&mut parsed),
+                                Err(detail) => errors.push(UpdateSourceError {
+                                    source: UpdateSource::AiCli,
+                                    reason_key: "updates.sourceFailed".to_string(),
+                                    detail: Some(detail),
+                                }),
+                            }
+                        } else if !stderr.is_empty() {
+                            let err = classify_update_error(
+                                UpdateSource::AiCli,
+                                &String::from_utf8_lossy(&stderr),
+                            );
+                            errors.push(UpdateSourceError {
+                                source: UpdateSource::AiCli,
+                                reason_key: "updates.sourceFailed".to_string(),
+                                detail: err.detail,
+                            });
+                        }
+                    }
+                    None => errors.push(UpdateSourceError {
+                        source: UpdateSource::AiCli,
+                        reason_key: "updates.sourceTimeout".to_string(),
+                        detail: None,
+                    }),
+                }
+            }
+        }
+
+        // Surface local Sparkle-enabled bundles strictly via Info.plist metadata (zero HTTP).
+        let mut seen_ids: HashSet<String> = entries.iter().map(|e| e.id.clone()).collect();
+        for dir in [PathBuf::from("/Applications"), self.home_dir().join("Applications")] {
+            let Ok(read_dir) = fs::read_dir(&dir) else {
+                continue;
+            };
+            for item in read_dir.flatten().take(200) {
+                let bundle = item.path();
+                if is_symlink(&bundle) || !bundle.is_dir() {
+                    continue;
+                }
+                if bundle.extension().and_then(|e| e.to_str()) != Some("app") {
+                    continue;
+                }
+                let plist = bundle.join("Contents/Info.plist");
+                if is_symlink(&plist) || !plist.is_file() {
+                    continue;
+                }
+                let mut cmd = Command::new("/usr/bin/plutil");
+                cmd.args(["-convert", "json", "-o", "-"]).arg(&plist);
+                let Some(json_bytes) = run_cmd_output_with_timeout(&mut cmd, Duration::from_secs(2))
+                else {
+                    continue;
+                };
+                let text = String::from_utf8_lossy(&json_bytes);
+                if let Some(entry) = extract_sparkle_entry_from_json(&text, &bundle) {
+                    if seen_ids.insert(entry.id.clone()) {
+                        entries.push(entry);
+                    }
+                }
+            }
+        }
+
+        (entries, errors)
+    }
+
+    fn run_update(&self, entry: &UpdateEntry) -> Result<(), SweepError> {
+        let args = build_update_command_args(entry)?;
+        let bin_name = match entry.source {
+            UpdateSource::Homebrew => "brew",
+            UpdateSource::Mas => "mas",
+            UpdateSource::AiCli => "npm",
+            _ => {
+                return Err(SweepError::new(
+                    ErrorCode::PermissionDenied,
+                    None,
+                    Some("unsupported_platform".into()),
+                    false,
+                ));
+            }
+        };
+        let Some(bin) = resolve_macos_cli(bin_name) else {
+            return Err(SweepError::new(
+                ErrorCode::NotFound,
+                None,
+                Some(format!("missing_cli:{bin_name}")),
+                false,
+            ));
+        };
+        let mut cmd = Command::new(&bin);
+        prepend_bin_dir_to_path(&mut cmd, &bin);
+        cmd.args(&args);
+        match run_cmd_output_with_stderr(&mut cmd, Duration::from_secs(180)) {
+            Some((true, _, _)) => Ok(()),
+            Some((false, stdout, stderr)) => {
+                let err_text = if stderr.is_empty() { stdout } else { stderr };
+                Err(classify_update_error(
+                    entry.source,
+                    &String::from_utf8_lossy(&err_text),
+                ))
+            }
+            None => Err(SweepError::new(
+                ErrorCode::IoError,
+                None,
+                Some("update_timeout".into()),
+                true,
+            )),
+        }
+    }
+
+    fn list_external_volumes(&self) -> Vec<ExternalVolume> {
+        let mut list_cmd = Command::new("/usr/sbin/diskutil");
+        list_cmd.args(["list", "-plist", "external", "physical"]);
+        let Some((true, plist_bytes, _)) =
+            run_cmd_output_with_stderr(&mut list_cmd, Duration::from_secs(5))
+        else {
+            return Vec::new();
+        };
+        let mut plutil = Command::new("/usr/bin/plutil");
+        plutil.args(["-convert", "json", "-o", "-", "-"]);
+        plutil.stdin(std::process::Stdio::piped());
+        plutil.stdout(std::process::Stdio::piped());
+        plutil.stderr(std::process::Stdio::null());
+        let Ok(mut child) = plutil.spawn() else {
+            return Vec::new();
+        };
+        if let Some(mut stdin) = child.stdin.take() {
+            use std::io::Write;
+            let _ = stdin.write_all(&plist_bytes);
+        }
+        let Ok(output) = child.wait_with_output() else {
+            return Vec::new();
+        };
+        if !output.status.success() {
+            return Vec::new();
+        }
+        parse_diskutil_external_json(&String::from_utf8_lossy(&output.stdout))
+    }
+
+    fn eject_external_volume(&self, device_id: &str) -> Result<(), SweepError> {
+        let trimmed = device_id.trim();
+        if !is_valid_disk_device_id(OsKind::MacOs, trimmed) {
+            return Err(SweepError::new(
+                ErrorCode::InvalidPath,
+                None,
+                Some("invalid_device_id".into()),
+                false,
+            ));
+        }
+        let mut cmd = Command::new("/usr/sbin/diskutil");
+        cmd.args(["eject", trimmed]);
+        match run_cmd_output_with_stderr(&mut cmd, Duration::from_secs(15)) {
+            Some((true, _, _)) => Ok(()),
+            Some((false, stdout, stderr)) => {
+                let text = if stderr.is_empty() { stdout } else { stderr };
+                let msg = String::from_utf8_lossy(&text);
+                let lower = msg.to_ascii_lowercase();
+                if lower.contains("in use") || lower.contains("couldn't unmount") {
+                    Err(SweepError::new(
+                        ErrorCode::InUse,
+                        None,
+                        Some(msg.trim().chars().take(200).collect()),
+                        true,
+                    ))
+                } else {
+                    Err(SweepError::io(None, msg.trim().chars().take(200).collect::<String>()))
+                }
+            }
+            None => Err(SweepError::io(None, "eject_timeout")),
+        }
+    }
+
+    fn privacy_status(&self) -> PrivacyStatus {
+        let mut cam_cmd = Command::new("/usr/sbin/ioreg");
+        cam_cmd.args(["-l", "-w0", "-r", "-c", "AppleH13CamIn"]);
+        let cam_out = run_cmd_output_with_timeout(&mut cam_cmd, Duration::from_secs(2));
+        let mut mic_cmd = Command::new("/usr/sbin/ioreg");
+        mic_cmd.args(["-l", "-w0", "-r", "-c", "IOAudioEngine"]);
+        let mic_out = run_cmd_output_with_timeout(&mut mic_cmd, Duration::from_secs(2));
+
+        let cam_text = cam_out
+            .as_deref()
+            .map(String::from_utf8_lossy)
+            .unwrap_or_default();
+        let mic_text = mic_out
+            .as_deref()
+            .map(String::from_utf8_lossy)
+            .unwrap_or_default();
+        let has_cam_signal = cam_text.contains("\"FrontCameraActive\"")
+            || cam_text.contains("\"FrontFacingCameraActive\"")
+            || cam_text.contains("\"CameraActive\"");
+        let has_mic_signal = mic_text.contains("\"IOAudioEngineState\"");
+        if !has_cam_signal && !has_mic_signal {
+            return PrivacyStatus {
+                camera_active: false,
+                microphone_active: false,
+                supported: false,
+                reason_key: Some("utilities.privacyUnsupported".to_string()),
+            };
+        }
+        let camera_active = cam_text.contains("\"FrontCameraActive\" = Yes")
+            || cam_text.contains("\"FrontFacingCameraActive\" = Yes")
+            || cam_text.contains("\"CameraActive\" = Yes");
+        let microphone_active = mic_text.contains("\"IOAudioEngineState\" = 1")
+            && mic_text.contains("\"IOAudioEngineInputChannelLayout\"");
+        PrivacyStatus {
+            camera_active,
+            microphone_active,
+            supported: true,
+            reason_key: None,
+        }
+    }
+}
+
+fn prepend_bin_dir_to_path(cmd: &mut Command, bin: &Path) {
+    if let Some(dir) = bin.parent() {
+        let current = std::env::var_os("PATH").unwrap_or_default();
+        let mut paths = vec![dir.to_path_buf()];
+        paths.extend(std::env::split_paths(&current));
+        if let Ok(joined) = std::env::join_paths(paths) {
+            cmd.env("PATH", joined);
+        }
+    }
+}
+
+fn resolve_macos_cli(name: &str) -> Option<PathBuf> {
+    for candidate in [
+        format!("/opt/homebrew/bin/{name}"),
+        format!("/usr/local/bin/{name}"),
+    ] {
+        let p = PathBuf::from(candidate);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    if let Some(home) = dirs::home_dir() {
+        for rel in [".volta/bin", ".local/bin", ".asdf/shims"] {
+            let p = home.join(rel).join(name);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+        let nvm_dir = home.join(".nvm/versions/node");
+        if let Ok(entries) = fs::read_dir(nvm_dir) {
+            let mut versions: Vec<PathBuf> = entries
+                .flatten()
+                .map(|e| e.path().join("bin").join(name))
+                .filter(|p| p.is_file())
+                .collect();
+            versions.sort();
+            if let Some(latest) = versions.pop() {
+                return Some(latest);
+            }
+        }
+    }
+    let mut cmd = Command::new("/usr/bin/which");
+    cmd.arg(name);
+    let out = run_cmd_output_with_timeout(&mut cmd, Duration::from_secs(2))?;
+    let path = String::from_utf8_lossy(&out).trim().to_string();
+    if path.is_empty() {
+        None
+    } else {
+        let p = PathBuf::from(path);
+        p.is_file().then_some(p)
     }
 }
 

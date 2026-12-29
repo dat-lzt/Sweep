@@ -42,11 +42,11 @@ onUnmounted(() => {
       <div class="process-title mono-num">
         {{ t("status.processCount", { count: statusStore.processes.length }) }}
       </div>
-      <div class="search-wrap process-search-wrap">
+      <div class="search-wrap search-pill-wrap process-search-wrap">
         <span class="search-icon"><Icon name="search" :size="13" /></span>
         <input
           type="search"
-          class="text-input"
+          class="text-input search-pill-input"
           :value="statusStore.searchQuery"
           :placeholder="t('status.processSearch')"
           :aria-label="t('status.processSearch')"

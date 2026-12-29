@@ -12,3 +12,5 @@ pub mod settings;
 pub mod startup;
 pub mod status;
 pub mod types;
+pub mod updates;
+pub mod utilities;

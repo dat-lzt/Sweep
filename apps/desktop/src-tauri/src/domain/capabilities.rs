@@ -87,13 +87,7 @@ pub fn default_capabilities(os_kind: OsKind, fda: PermissionStatus) -> Capabilit
             cap(CapabilityId::StartupControl, true, false, false, None),
             cap(CapabilityId::DiskTreemap, true, false, false, None),
             cap(CapabilityId::FullDiskAccess, true, false, false, None),
-            cap(
-                CapabilityId::AppUpdates,
-                false,
-                false,
-                true,
-                Some("cap.phase4Planned"),
-            ),
+            cap(CapabilityId::AppUpdates, true, false, true, None),
             cap(CapabilityId::TrayMonitor, true, false, false, None),
             cap(CapabilityId::OptimizeBasic, true, false, false, None),
             cap(
@@ -144,13 +138,7 @@ pub fn default_capabilities(os_kind: OsKind, fda: PermissionStatus) -> Capabilit
                 false,
                 Some("cap.notApplicable"),
             ),
-            cap(
-                CapabilityId::AppUpdates,
-                false,
-                false,
-                true,
-                Some("cap.phase4Planned"),
-            ),
+            cap(CapabilityId::AppUpdates, true, false, true, None),
             cap(CapabilityId::TrayMonitor, true, false, false, None),
             cap(CapabilityId::OptimizeBasic, true, false, false, None),
             cap(
@@ -390,11 +378,11 @@ mod tests {
             assert!(!c.requires_network);
             assert_eq!(c.reason_key, None);
         }
-        assert_eq!(
-            find_cap(&mac, CapabilityId::AppUpdates).reason_key.as_deref(),
-            Some("cap.phase4Planned")
-        );
-        assert!(find_cap(&mac, CapabilityId::AppUpdates).requires_network);
+        let mac_updates = find_cap(&mac, CapabilityId::AppUpdates);
+        assert!(mac_updates.supported);
+        assert!(mac_updates.requires_network);
+        assert!(!mac_updates.requires_privilege);
+        assert_eq!(mac_updates.reason_key, None);
         let mac_tray = find_cap(&mac, CapabilityId::TrayMonitor);
         assert!(mac_tray.supported);
         assert!(!mac_tray.requires_privilege);
@@ -432,6 +420,7 @@ mod tests {
             CapabilityId::CliInventory,
             CapabilityId::StartupControl,
             CapabilityId::DiskTreemap,
+            CapabilityId::AppUpdates,
             CapabilityId::TrayMonitor,
             CapabilityId::OptimizeBasic,
         ] {

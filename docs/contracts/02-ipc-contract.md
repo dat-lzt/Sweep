@@ -1,8 +1,8 @@
-# 02 · IPC 契约与错误码（Phase 3）
+# 02 · IPC 契约与错误码（Phase 4）
 
 与 `packages/contracts/src/index.ts`、`apps/desktop/src-tauri/permissions/app.toml`、`apps/desktop/src-tauri/src/lib.rs` 保持严格一致。
 
-## 命令清单（38 个）
+## 命令清单（49 个）
 
 | 命令 | 入参 | 返回 | 说明 |
 | --- | --- | --- | --- |
@@ -44,8 +44,19 @@
 | `status_kill_process` | `{ pid, force }` | `void` | 结束指定进程（受保护进程强制拦截） |
 | `tray_set_config` | `{ config }` | `SettingsV1` | 更新托盘与流量统计配置（默认全关闭） |
 | `doctor_generate_report` | `void` | `DoctorReport` | 生成本地只读诊断报告与 Markdown 文本 |
+| `updates_check` | `{ oneTimeConsent? }` | `UpdateCheckResult` | 显式授权后检查本机软件与 CLI 更新 |
+| `updates_run` | `{ request }` | `UpdateRunResponse` | 基于快照校验并发执行受控更新队列（≤3，同源串行） |
+| `updates_cancel` | `{ generationId }` | `void` | 取消指定更新代际的排队项 |
+| `updates_ignore` | `{ id, version? }` | `SettingsV1` | 持久化忽略指定更新条目或版本 |
+| `updates_unignore` | `{ id }` | `SettingsV1` | 移除指定更新条目的忽略规则 |
+| `utilities_get_keep_awake` | `void` | `KeepAwakeStatus` | 读取保持常亮运行状态 |
+| `utilities_set_keep_awake` | `{ mode }` | `KeepAwakeStatus` | 切换保持常亮预设（`off` / `m15` / `h1` / `indefinite`） |
+| `utilities_list_volumes` | `void` | `ExternalVolume[]` | 枚举可弹出的外置物理磁盘 |
+| `utilities_eject_volume` | `{ deviceId }` | `void` | 白名单校验后安全弹出外置磁盘 |
+| `utilities_privacy_status` | `void` | `PrivacyStatus` | 只读检测摄像头 / 麦克风状态（不支持时如实上报） |
+| `utilities_toggle_tray_popover` | `{ action? }` | `void` | 切换下拉监控小面板、唤起主窗口或退出应用 |
 
-## 事件清单（8 个）
+## 事件清单（11 个）
 
 - `sweep://scan-progress`（节流 ≤ 15 msg/s）
 - `sweep://scan-item-batch`（≤ 100 条或 150ms）
@@ -55,6 +66,9 @@
 - `sweep://diskmap-progress`
 - `sweep://diskmap-done`
 - `sweep://status-tick`
+- `sweep://updates-progress`
+- `sweep://updates-done`
+- `sweep://open-clean-screen`
 
 ## 模块与扩展字段（Phase 1 契约预留）
 

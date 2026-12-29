@@ -37,6 +37,17 @@ export const COMMANDS = [
   "status_kill_process",
   "tray_set_config",
   "doctor_generate_report",
+  "updates_check",
+  "updates_run",
+  "updates_cancel",
+  "updates_ignore",
+  "updates_unignore",
+  "utilities_get_keep_awake",
+  "utilities_set_keep_awake",
+  "utilities_list_volumes",
+  "utilities_eject_volume",
+  "utilities_privacy_status",
+  "utilities_toggle_tray_popover",
 ] as const;
 
 export type CommandName = (typeof COMMANDS)[number];
@@ -50,6 +61,9 @@ export const EVENTS = {
   diskmapProgress: "sweep://diskmap-progress",
   diskmapDone: "sweep://diskmap-done",
   statusTick: "sweep://status-tick",
+  updatesProgress: "sweep://updates-progress",
+  updatesDone: "sweep://updates-done",
+  openCleanScreen: "sweep://open-clean-screen",
 } as const;
 
 export type TopTab = "clean" | "apps" | "optimize" | "diskmap" | "status";
@@ -117,6 +131,9 @@ export interface SettingsV1 {
   trayShowMetrics: boolean;
   trayHideDockIcon: boolean;
   trafficTrackingEnabled: boolean;
+  updatesNetworkEnabled: boolean;
+  selfUpdateCheckEnabled: boolean;
+  ignoredUpdates: IgnoredUpdateRule[];
 }
 
 export interface ScanItem {
@@ -637,6 +654,126 @@ export interface DoctorReport {
   markdown: string;
 }
 
+export type UpdateSource =
+  | "homebrew"
+  | "mas"
+  | "winget"
+  | "scoop"
+  | "aiCli"
+  | "sparkle"
+  | "direct";
+
+export type UpdateItemStatus =
+  | "available"
+  | "upToDate"
+  | "queued"
+  | "updating"
+  | "waitingForExit"
+  | "updated"
+  | "ignored"
+  | "manualOnly"
+  | "failed"
+  | "cancelled";
+
+export interface IgnoredUpdateRule {
+  id: string;
+  version?: string | null;
+}
+
+export interface UpdateEntry {
+  id: string;
+  packageId: string;
+  name: string;
+  source: UpdateSource;
+  isCask?: boolean | null;
+  currentVersion: string;
+  latestVersion: string;
+  canAutoUpdate: boolean;
+  status: UpdateItemStatus;
+  installPath?: string | null;
+  reasonKey?: string | null;
+  detail?: string | null;
+}
+
+export interface UpdateSourceError {
+  source: UpdateSource;
+  reasonKey: string;
+  detail?: string | null;
+}
+
+export interface SelfUpdateStatus {
+  enabled: boolean;
+  checked: boolean;
+  currentVersion: string;
+  latestVersion?: string | null;
+  hasUpdate: boolean;
+  reasonKey?: string | null;
+}
+
+export interface UpdateCheckResult {
+  generationId: number;
+  checkedAtMs: number;
+  entries: UpdateEntry[];
+  sourceErrors: UpdateSourceError[];
+  selfUpdate: SelfUpdateStatus;
+}
+
+export interface UpdateRunRequest {
+  generationId: number;
+  checkGenerationId: number;
+  itemIds: string[];
+  oneTimeConsent?: boolean | null;
+}
+
+export interface UpdateRunResponse {
+  generationId: number;
+}
+
+export interface UpdateRunProgressPayload {
+  generationId: number;
+  itemId: string;
+  status: UpdateItemStatus;
+  completed: number;
+  total: number;
+  detail?: string | null;
+  reasonKey?: string | null;
+}
+
+export interface UpdateRunDonePayload {
+  generationId: number;
+  cancelled: boolean;
+  updatedCount: number;
+  waitingCount: number;
+  failedCount: number;
+  skippedCount: number;
+}
+
+export type KeepAwakeMode = "off" | "m15" | "h1" | "indefinite";
+
+export interface KeepAwakeStatus {
+  active: boolean;
+  mode: KeepAwakeMode;
+  expiresAtMs?: number | null;
+  supported: boolean;
+  reasonKey?: string | null;
+}
+
+export interface ExternalVolume {
+  id: string;
+  name: string;
+  deviceId: string;
+  mountPoint?: string | null;
+  totalBytes: number;
+  ejectable: boolean;
+}
+
+export interface PrivacyStatus {
+  cameraActive: boolean;
+  microphoneActive: boolean;
+  supported: boolean;
+  reasonKey?: string | null;
+}
+
 export function defaultSettings(): SettingsV1 {
   return {
     schemaVersion: 1,
@@ -656,7 +793,32 @@ export function defaultSettings(): SettingsV1 {
     trayShowMetrics: false,
     trayHideDockIcon: false,
     trafficTrackingEnabled: false,
+    updatesNetworkEnabled: false,
+    selfUpdateCheckEnabled: false,
+    ignoredUpdates: [],
   };
+}
+
+function dedupeIgnoredUpdates(raw: unknown): IgnoredUpdateRule[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: IgnoredUpdateRule[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const candidate = item as { id?: unknown; version?: unknown };
+    if (typeof candidate.id !== "string") continue;
+    const id = candidate.id.trim();
+    if (!id) continue;
+    const version =
+      typeof candidate.version === "string" && candidate.version.trim().length > 0
+        ? candidate.version.trim()
+        : null;
+    const key = `${id}\0${version ?? ""}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(version !== null ? { id, version } : { id });
+  }
+  return out;
 }
 
 export function normalizeSettings(raw: Partial<SettingsV1> | null | undefined): SettingsV1 {
@@ -695,6 +857,9 @@ export function normalizeSettings(raw: Partial<SettingsV1> | null | undefined): 
   next.trayShowMetrics = raw?.trayShowMetrics === true;
   next.trayHideDockIcon = raw?.trayHideDockIcon === true;
   next.trafficTrackingEnabled = raw?.trafficTrackingEnabled === true;
+  next.updatesNetworkEnabled = raw?.updatesNetworkEnabled === true;
+  next.selfUpdateCheckEnabled = raw?.selfUpdateCheckEnabled === true;
+  next.ignoredUpdates = dedupeIgnoredUpdates(raw?.ignoredUpdates);
   return next;
 }
 

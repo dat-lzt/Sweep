@@ -6,8 +6,9 @@ use std::sync::atomic::Ordering;
 use crate::domain::path_guard::{check_path, GuardDecision};
 use crate::domain::rules::ai::MACOS_AI_CACHE_DIR_NAMES;
 use crate::domain::rules::junk::{
-    is_sensitive_browser_relpath, rule_for_category, BROWSER_CACHE_DIRS,
-    BROWSER_CAUTION_CACHE_DIRS,
+    is_sensitive_browser_relpath, is_toolchain_cache_dir_or_children,
+    is_transient_staging_cache_name, is_updater_cache_dir_or_children, rule_for_category,
+    should_descend_app_cache_parent, BROWSER_CACHE_DIRS, BROWSER_CAUTION_CACHE_DIRS,
 };
 use crate::domain::rules::process_locks::match_locked_apps;
 use crate::domain::types::{ModuleId, OsKind, RiskLevel, ScanItem};
@@ -117,6 +118,47 @@ fn has_symlink_component(base: &Path, rel: &str) -> bool {
         }
     }
     false
+}
+
+fn collect_direct_children(dir: &Path) -> Vec<(String, bool)> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if is_symlink(&p) {
+            continue;
+        }
+        let Ok(meta) = fs::symlink_metadata(&p) else {
+            continue;
+        };
+        if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
+            out.push((name.to_string(), meta.is_dir()));
+        }
+    }
+    out
+}
+
+fn classify_app_cache_entry(name: &str, path: &Path, is_dir: bool, is_sym: bool) -> &'static str {
+    if !is_dir || is_sym {
+        return "app_cache";
+    }
+    if is_transient_staging_cache_name(name) {
+        return "app_staging_cache";
+    }
+    let children = collect_direct_children(path);
+    let child_refs: Vec<(&str, bool)> = children
+        .iter()
+        .map(|(child_name, child_is_dir)| (child_name.as_str(), *child_is_dir))
+        .collect();
+    if is_updater_cache_dir_or_children(name, &child_refs) {
+        return "app_updater_cache";
+    }
+    if is_toolchain_cache_dir_or_children(name, &child_refs) {
+        return "toolchain_cache";
+    }
+    "app_cache"
 }
 
 fn scan_browser_profile_dir(
@@ -259,20 +301,65 @@ pub fn scan_locations(
                 continue;
             }
             // Exclude macOS AI app cache dirs so they are only reported under ModuleId::Ai.
-            if loc.category == "app_cache" && ctx.guard.os_kind == OsKind::MacOs {
-                if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
-                    if MACOS_AI_CACHE_DIR_NAMES
-                        .iter()
-                        .any(|excluded| excluded.eq_ignore_ascii_case(name))
-                    {
-                        continue;
+            let entry_name = p
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or_default()
+                .to_string();
+            if loc.category == "app_cache"
+                && ctx.guard.os_kind == OsKind::MacOs
+                && MACOS_AI_CACHE_DIR_NAMES
+                    .iter()
+                    .any(|excluded| excluded.eq_ignore_ascii_case(&entry_name))
+            {
+                continue;
+            }
+            if loc.category == "app_cache"
+                && !is_symlink(&p)
+                && p.is_dir()
+                && should_descend_app_cache_parent(ctx.guard.os_kind, &entry_name)
+            {
+                let child_prefix = format!("{} · {entry_name}", loc.label);
+                if let Ok(sub_entries) = fs::read_dir(&p) {
+                    for sub in sub_entries.flatten() {
+                        if ctx.cancel.load(Ordering::Relaxed) {
+                            break;
+                        }
+                        let sub_path = sub.path();
+                        let sub_sym = is_symlink(&sub_path);
+                        let sub_is_dir = !sub_sym && sub_path.is_dir();
+                        let sub_name = sub_path
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or_default();
+                        let sub_cat =
+                            classify_app_cache_entry(sub_name, &sub_path, sub_is_dir, sub_sym);
+                        if let Some(item) = try_build_item(
+                            ctx,
+                            &sub_path,
+                            sub_cat,
+                            Some(&child_prefix),
+                            &mut seen,
+                            &mut seen_inodes,
+                            reporter,
+                        ) {
+                            out.push(item);
+                        }
                     }
                 }
+                continue;
             }
+            let effective_category = if loc.category == "app_cache" {
+                let sym = is_symlink(&p);
+                let is_dir = !sym && p.is_dir();
+                classify_app_cache_entry(&entry_name, &p, is_dir, sym)
+            } else {
+                loc.category
+            };
             if let Some(item) = try_build_item(
                 ctx,
                 &p,
-                loc.category,
+                effective_category,
                 Some(&loc.label),
                 &mut seen,
                 &mut seen_inodes,
@@ -513,5 +600,125 @@ mod tests {
         let items = scan_locations(&ctx, &locs, &mut reporter);
 
         assert!(items.is_empty(), "expected symlinked intermediate dir to be skipped, got {items:?}");
+    }
+
+    #[test]
+    fn google_cache_parent_descends_and_locks_running_chrome() {
+        let tmp = TempDir::new().unwrap();
+        let home = tmp.path().join("home");
+        let caches = home.join("Library/Caches");
+        write_file(&caches.join("Google/Chrome/Default/Cache/a.bin"), b"chrome-data");
+        write_file(
+            &caches.join("Google/Chrome-headless/Default/Cache/b.bin"),
+            b"headless-data",
+        );
+
+        let ctx = make_ctx(
+            &home,
+            vec![RunningProcessInfo {
+                name: "Google Chrome".into(),
+                exe_path: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome".into(),
+            }],
+        );
+        let locs = vec![NamedLocation {
+            category: "app_cache",
+            label: "User Caches".into(),
+            path: caches.clone(),
+            is_browser_profile_root: false,
+        }];
+        let mut cb = |_, _, _, _, _, _| {};
+        let mut reporter = ProgressReporter::new(ModuleId::Junk, &mut cb);
+        let items = scan_locations(&ctx, &locs, &mut reporter);
+
+        let chrome = items
+            .iter()
+            .find(|i| i.path.ends_with("Google/Chrome"))
+            .unwrap();
+        assert_eq!(chrome.locked_by, vec!["Chrome"]);
+        assert!(!chrome.selected);
+
+        let headless = items
+            .iter()
+            .find(|i| i.path.ends_with("Google/Chrome-headless"))
+            .unwrap();
+        assert!(headless.locked_by.is_empty());
+        assert!(headless.selected);
+    }
+
+    #[test]
+    fn app_cache_downgrades_updater_toolchain_staging_and_locks_feishu_antigravity() {
+        let tmp = TempDir::new().unwrap();
+        let home = tmp.path().join("home");
+        let caches = home.join("Library/Caches");
+        write_file(
+            &caches.join("com.google.antigravity/pending/Antigravity.zip"),
+            b"update",
+        );
+        write_file(&caches.join("com.google.antigravity/update.zip"), b"update");
+        write_file(&caches.join("puccinialin/cargo/bin/cargo"), b"cargo");
+        write_file(&caches.join("puccinialin/rustup/settings.toml"), b"rustup");
+        write_file(
+            &caches.join("com.apple.SwiftUI.Drag-1234/Gemini.app/Contents/Info.plist"),
+            b"plist",
+        );
+        write_file(&caches.join("LarkShell/aha/data.bin"), b"lark");
+        write_file(&caches.join("com.example.harmless/data.bin"), b"safe");
+
+        let ctx = make_ctx(
+            &home,
+            vec![
+                RunningProcessInfo {
+                    name: "Antigravity".into(),
+                    exe_path: "/Applications/Antigravity.app/Contents/MacOS/Antigravity".into(),
+                },
+                RunningProcessInfo {
+                    name: "Feishu".into(),
+                    exe_path: "/Applications/Lark.app/Contents/MacOS/Feishu".into(),
+                },
+            ],
+        );
+        let locs = vec![NamedLocation {
+            category: "app_cache",
+            label: "User Caches".into(),
+            path: caches,
+            is_browser_profile_root: false,
+        }];
+        let mut cb = |_, _, _, _, _, _| {};
+        let mut reporter = ProgressReporter::new(ModuleId::Junk, &mut cb);
+        let items = scan_locations(&ctx, &locs, &mut reporter);
+
+        let ag = items
+            .iter()
+            .find(|i| i.path.ends_with("com.google.antigravity"))
+            .unwrap();
+        assert_eq!(ag.category, "app_updater_cache");
+        assert_eq!(ag.risk, RiskLevel::Caution);
+        assert_eq!(ag.locked_by, vec!["Antigravity"]);
+        assert!(!ag.selected);
+
+        let puc = items.iter().find(|i| i.path.ends_with("puccinialin")).unwrap();
+        assert_eq!(puc.category, "toolchain_cache");
+        assert_eq!(puc.risk, RiskLevel::Caution);
+        assert!(!puc.selected);
+
+        let drag = items
+            .iter()
+            .find(|i| i.path.ends_with("com.apple.SwiftUI.Drag-1234"))
+            .unwrap();
+        assert_eq!(drag.category, "app_staging_cache");
+        assert_eq!(drag.risk, RiskLevel::Caution);
+        assert!(!drag.selected);
+
+        let lark = items.iter().find(|i| i.path.ends_with("LarkShell")).unwrap();
+        assert_eq!(lark.locked_by, vec!["Lark / Feishu"]);
+        assert!(!lark.selected);
+
+        let safe = items
+            .iter()
+            .find(|i| i.path.ends_with("com.example.harmless"))
+            .unwrap();
+        assert_eq!(safe.category, "app_cache");
+        assert_eq!(safe.risk, RiskLevel::Safe);
+        assert!(safe.selected);
     }
 }

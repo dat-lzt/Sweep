@@ -16,6 +16,7 @@ packages/contracts/dist/
 .env
 .env.*
 !.env.example
+tmp/
 
 # IDE
 .vscode/

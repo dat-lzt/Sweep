@@ -92,9 +92,19 @@ async function revealApp(app: InstalledAppEntry): Promise<void> {
           <span>{{ t("apps.dropHint") }}</span>
         </span>
       </div>
-      <span class="apps-summary-size mono-num">
-        {{ formatBytes(appsStore.totalBytes) }}
-      </span>
+      <div class="apps-summary-right">
+        <span class="apps-summary-size mono-num">
+          {{ formatBytes(appsStore.totalBytes) }}
+        </span>
+        <button
+          v-if="appsStore.batchSelectedCount > 0"
+          type="button"
+          class="btn btn-sm btn-primary"
+          @click="appsStore.openBatchUninstall()"
+        >
+          {{ t("apps.batchUninstallBtn", { count: appsStore.batchSelectedCount }) }}
+        </button>
+      </div>
     </div>
 
     <div class="glass-panel apps-list-card">
@@ -212,6 +222,14 @@ async function revealApp(app: InstalledAppEntry): Promise<void> {
               >
                 {{ t("apps.tabUninstall") }}
               </button>
+              <input
+                type="checkbox"
+                class="check-box"
+                :checked="appsStore.batchSelectedIds.has(app.id)"
+                :disabled="Boolean(app.protectedReasonKey)"
+                :aria-label="app.name"
+                @change="appsStore.toggleBatchSelect(app.id)"
+              />
             </template>
           </div>
         </div>

@@ -53,6 +53,12 @@ export const useAppsStore = defineStore("apps", () => {
   const sortAsc = ref(false);
   const activeSubTab = ref<AppsSubTab>("uninstall");
   const selectedAppId = ref<string | null>(null);
+  const batchSelectedIds = ref<Set<string>>(new Set());
+  const batchModalOpen = ref(false);
+  const batchItems = ref<
+    Array<{ app: InstalledAppEntry; residuals: AppResidual[]; loading: boolean }>
+  >([]);
+  const batchRunning = ref(false);
   const droppedApp = ref<InstalledAppEntry | null>(null);
   const uninstallModal = ref<UninstallModalState>({
     open: false,
@@ -115,6 +121,110 @@ export const useAppsStore = defineStore("apps", () => {
         !(uninstallModal.value.keepPreferences && r.isPreference),
     ),
   );
+
+  const batchSelectedCount = computed(() => batchSelectedIds.value.size);
+
+  function toggleBatchSelect(appId: string): void {
+    const app = entries.value.find((e) => e.id === appId);
+    if (!app || app.protectedReasonKey || app.isCli) return;
+    const next = new Set(batchSelectedIds.value);
+    if (next.has(appId)) {
+      next.delete(appId);
+    } else {
+      next.add(appId);
+    }
+    batchSelectedIds.value = next;
+  }
+
+  function clearBatchSelect(): void {
+    batchSelectedIds.value = new Set();
+  }
+
+  async function openBatchUninstall(): Promise<void> {
+    const targets = entries.value.filter(
+      (app) => batchSelectedIds.value.has(app.id) && !app.protectedReasonKey && !app.isCli,
+    );
+    if (!targets.length) return;
+    batchItems.value = targets.map((app) => ({
+      app,
+      residuals: cloneResiduals(app.residuals),
+      loading: app.residuals.length === 0 && api.inTauri(),
+    }));
+    batchModalOpen.value = true;
+    await Promise.all(
+      batchItems.value.map(async (item) => {
+        if (!item.loading) return;
+        const found = await api.appsResiduals(item.app.id).catch(() => [] as AppResidual[]);
+        item.residuals = cloneResiduals(found);
+        item.loading = false;
+      }),
+    );
+  }
+
+  function toggleBatchResidual(appId: string, residualId: string): void {
+    const group = batchItems.value.find((g) => g.app.id === appId);
+    if (!group) return;
+    const r = group.residuals.find((res) => res.id === residualId);
+    if (!r || r.protectedReasonKey) return;
+    r.selected = !r.selected;
+  }
+
+  function closeBatchUninstall(): void {
+    if (batchRunning.value) return;
+    batchModalOpen.value = false;
+  }
+
+  async function confirmBatchUninstall(): Promise<void> {
+    if (batchRunning.value || !batchItems.value.length) return;
+    const sweep = useSweepStore();
+    batchRunning.value = true;
+    let totalRemoved = 0;
+    let totalBytesReclaimed = 0;
+    let totalSkipped = 0;
+    let totalFailed = 0;
+    const removedAppIds = new Set<string>();
+    try {
+      for (const item of batchItems.value) {
+        const residualIds = item.residuals
+          .filter((r) => r.selected && !r.protectedReasonKey)
+          .map((r) => r.id);
+        try {
+          const res = await api.appsUninstall({
+            appId: item.app.id,
+            mode: "full",
+            keepPreferences: false,
+            residualIds,
+          });
+          if (res.appRemoved) removedAppIds.add(item.app.id);
+          totalRemoved += res.removedCount;
+          totalBytesReclaimed += res.reclaimedBytes;
+          totalSkipped += res.skippedCount;
+          totalFailed += res.failedCount;
+        } catch {
+          totalFailed += 1;
+        }
+      }
+      if (removedAppIds.size > 0) {
+        entries.value = entries.value.filter((app) => !removedAppIds.has(app.id));
+        if (selectedAppId.value && removedAppIds.has(selectedAppId.value)) {
+          selectedAppId.value = null;
+        }
+      }
+      clearBatchSelect();
+      batchModalOpen.value = false;
+      sweep.showToast(
+        t("apps.uninstallDone", {
+          removed: totalRemoved,
+          size: formatBytes(totalBytesReclaimed),
+          skipped: totalSkipped,
+          failed: totalFailed,
+        }),
+      );
+      void sweep.refreshHistory();
+    } finally {
+      batchRunning.value = false;
+    }
+  }
 
   function setSort(key: AppSortKey): void {
     if (sortKey.value === key) {
@@ -286,6 +396,11 @@ export const useAppsStore = defineStore("apps", () => {
     activeSubTab,
     selectedAppId,
     selectedApp,
+    batchSelectedIds,
+    batchSelectedCount,
+    batchModalOpen,
+    batchItems,
+    batchRunning,
     droppedApp,
     uninstallModal,
     sortedFilteredEntries,
@@ -299,5 +414,11 @@ export const useAppsStore = defineStore("apps", () => {
     toggleResidual,
     closeUninstall,
     confirmUninstall,
+    toggleBatchSelect,
+    clearBatchSelect,
+    openBatchUninstall,
+    toggleBatchResidual,
+    closeBatchUninstall,
+    confirmBatchUninstall,
   };
 });

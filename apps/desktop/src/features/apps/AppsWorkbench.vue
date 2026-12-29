@@ -2,20 +2,26 @@
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type { AppSortKey, StartupScope } from "@sweep/contracts";
-import ComingSoonView from "../../components/ComingSoonView.vue";
 import Icon from "../../components/Icon.vue";
 import Toggle from "../../components/Toggle.vue";
 import AppListView from "./AppListView.vue";
 import StartupListView from "./StartupListView.vue";
+import UpdatesView from "./UpdatesView.vue";
 import UninstallModal from "./UninstallModal.vue";
+import BatchUninstallModal from "./BatchUninstallModal.vue";
 import { useAppsStore, type AppsSubTab } from "../../stores/apps";
+import { useSettingsStore } from "../../stores/settings";
 import { useStartupStore } from "../../stores/startup";
+import { useUpdatesStore, type UpdateSourceFilter } from "../../stores/updates";
 import * as api from "../../lib/api";
 import { t } from "../../i18n";
 
 const appsStore = useAppsStore();
+const settingsStore = useSettingsStore();
 const startupStore = useStartupStore();
+const updatesStore = useUpdatesStore();
 
+const searchExpanded = ref(false);
 const isDragging = ref(false);
 let dragDepth = 0;
 let unlistenDrop: (() => void) | null = null;
@@ -39,6 +45,42 @@ const startupScopes: { value: "all" | StartupScope; labelKey: string }[] = [
   { value: "user", labelKey: "startup.scopeUser" },
   { value: "system", labelKey: "startup.scopeSystem" },
 ];
+
+const updateSourceOptions = computed<{ value: UpdateSourceFilter; labelKey: string }[]>(() => {
+  if (settingsStore.info?.os === "windows") {
+    return [
+      { value: "all", labelKey: "updates.sourceAll" },
+      { value: "winget", labelKey: "updates.sourceWinget" },
+      { value: "scoop", labelKey: "updates.sourceScoop" },
+      { value: "aiCli", labelKey: "updates.sourceAiCli" },
+      { value: "manual", labelKey: "updates.sourceManual" },
+    ];
+  }
+  return [
+    { value: "all", labelKey: "updates.sourceAll" },
+    { value: "homebrew", labelKey: "updates.sourceHomebrew" },
+    { value: "mas", labelKey: "updates.sourceMas" },
+    { value: "aiCli", labelKey: "updates.sourceAiCli" },
+    { value: "manual", labelKey: "updates.sourceManual" },
+  ];
+});
+
+const showIgnoredModel = computed({
+  get: () => updatesStore.showIgnored,
+  set: (val: boolean) => {
+    updatesStore.showIgnored = val;
+  },
+});
+
+const showSearchField = computed(
+  () => searchExpanded.value || appsStore.searchQuery.length > 0,
+);
+
+function onSearchBlur(): void {
+  if (!appsStore.searchQuery) {
+    searchExpanded.value = false;
+  }
+}
 
 const includeCliModel = computed({
   get: () => appsStore.includeCli,
@@ -172,18 +214,32 @@ onUnmounted(() => {
     @drop.prevent="onDrop"
   >
     <div class="apps-subbar">
-      <div class="seg seg-pill apps-subtabs" role="tablist">
+      <div class="apps-subbar-left">
+        <div class="seg seg-pill sub-pill apps-subtabs" role="tablist">
+          <button
+            v-for="tab in subTabs"
+            :key="tab.id"
+            type="button"
+            role="tab"
+            :aria-selected="appsStore.activeSubTab === tab.id"
+            class="seg-btn"
+            :class="{ active: appsStore.activeSubTab === tab.id }"
+            @click="selectSubTab(tab.id)"
+          >
+            {{ t(tab.labelKey) }}
+          </button>
+        </div>
+
         <button
-          v-for="tab in subTabs"
-          :key="tab.id"
+          v-if="appsStore.activeSubTab !== 'updates'"
           type="button"
-          role="tab"
-          :aria-selected="appsStore.activeSubTab === tab.id"
-          class="seg-btn"
-          :class="{ active: appsStore.activeSubTab === tab.id }"
-          @click="selectSubTab(tab.id)"
+          class="btn btn-icon-plain apps-refresh-icon"
+          :disabled="isRefreshing"
+          :title="t('apps.refresh')"
+          :aria-label="t('apps.refresh')"
+          @click="handleRefresh"
         >
-          {{ t(tab.labelKey) }}
+          <Icon :name="isRefreshing ? 'spinner' : 'refresh'" :size="14" :class="{ spin: isRefreshing }" />
         </button>
       </div>
 
@@ -198,13 +254,13 @@ onUnmounted(() => {
             <span>{{ t("apps.includeCli") }}</span>
           </label>
 
-          <div class="chip-group apps-sort-chips" role="group">
+          <div class="apps-sort-text" role="group">
             <button
               v-for="opt in sortOptions"
               :key="opt.key"
               type="button"
-              class="filter-chip"
-              :class="{ 'active-all': appsStore.sortKey === opt.key }"
+              class="apps-text-tab"
+              :class="{ active: appsStore.sortKey === opt.key }"
               @click="appsStore.setSort(opt.key)"
             >
               <span>{{ t(opt.labelKey) }}</span>
@@ -218,58 +274,103 @@ onUnmounted(() => {
             </button>
           </div>
 
-          <div class="search-wrap apps-search-wrap">
+          <div v-if="showSearchField" class="search-wrap search-pill-wrap apps-search-pill">
             <span class="search-icon"><Icon name="search" :size="13" /></span>
             <input
               v-model="appsStore.searchQuery"
               type="search"
-              class="text-input"
+              class="text-input search-pill-input"
               :placeholder="t('apps.searchPlaceholder')"
+              @blur="onSearchBlur"
             />
           </div>
+          <button
+            v-else
+            type="button"
+            class="btn btn-icon-plain apps-search-trigger"
+            :title="t('apps.searchPlaceholder')"
+            :aria-label="t('apps.searchPlaceholder')"
+            @click="searchExpanded = true"
+          >
+            <Icon name="search" :size="14" />
+          </button>
         </template>
 
         <div
           v-else-if="appsStore.activeSubTab === 'startup'"
-          class="chip-group"
+          class="apps-sort-text"
           role="group"
         >
           <button
             v-for="scope in startupScopes"
             :key="scope.value"
             type="button"
-            class="filter-chip"
-            :class="{ 'active-all': startupStore.scopeFilter === scope.value }"
+            class="apps-text-tab"
+            :class="{ active: startupStore.scopeFilter === scope.value }"
             @click="startupStore.scopeFilter = scope.value"
           >
             {{ t(scope.labelKey) }}
           </button>
         </div>
 
-        <button
-          v-if="appsStore.activeSubTab !== 'updates'"
-          type="button"
-          class="btn btn-sm"
-          :disabled="isRefreshing"
-          :title="t('apps.refresh')"
-          @click="handleRefresh"
-        >
-          <Icon :name="isRefreshing ? 'spinner' : 'refresh'" :size="13" />
-          <span>{{ t("apps.refresh") }}</span>
-        </button>
+        <template v-else-if="appsStore.activeSubTab === 'updates'">
+          <span v-if="!updatesStore.isAuthorized" class="updates-offline-pill">
+            <span class="updates-dot" aria-hidden="true" />
+            <span>{{ t("updates.networkOffPill") }}</span>
+          </span>
+          <template v-else>
+            <div class="apps-sort-text" role="group">
+              <button
+                v-for="src in updateSourceOptions"
+                :key="src.value"
+                type="button"
+                class="apps-text-tab"
+                :class="{ active: updatesStore.sourceFilter === src.value }"
+                @click="updatesStore.sourceFilter = src.value"
+              >
+                {{ t(src.labelKey) }}
+              </button>
+            </div>
+
+            <label class="apps-cli-toggle">
+              <Toggle
+                v-model="showIgnoredModel"
+                :label="t('updates.showIgnored')"
+              />
+              <span>{{ t("updates.showIgnored") }}</span>
+            </label>
+
+            <button
+              type="button"
+              class="btn btn-sm"
+              :disabled="updatesStore.checking || updatesStore.running"
+              @click="updatesStore.checkUpdates()"
+            >
+              <Icon
+                :name="updatesStore.checking ? 'spinner' : 'refresh'"
+                :size="13"
+                :class="{ spin: updatesStore.checking }"
+              />
+              <span>{{ updatesStore.checking ? t("updates.checkingBtn") : t("updates.checkBtn") }}</span>
+            </button>
+
+            <button
+              type="button"
+              class="btn btn-sm btn-primary"
+              :disabled="updatesStore.checking || updatesStore.running || updatesStore.updatableCount === 0"
+              @click="updatesStore.runAll()"
+            >
+              <span>{{ t("updates.updateAllBtn") }}</span>
+            </button>
+          </template>
+        </template>
       </div>
     </div>
 
     <div class="apps-stage">
       <AppListView v-if="appsStore.activeSubTab === 'uninstall'" />
       <StartupListView v-else-if="appsStore.activeSubTab === 'startup'" />
-      <ComingSoonView
-        v-else
-        :title="t('comingSoon.updatesTitle')"
-        :description="t('comingSoon.updatesDesc')"
-        phase="Phase 4"
-        icon="refresh"
-      />
+      <UpdatesView v-else />
     </div>
 
     <div v-if="isDragging" class="apps-drop-overlay" aria-hidden="true">
@@ -280,5 +381,6 @@ onUnmounted(() => {
     </div>
 
     <UninstallModal />
+    <BatchUninstallModal />
   </main>
 </template>

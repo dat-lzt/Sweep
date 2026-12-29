@@ -128,9 +128,9 @@ async function reveal(node: DiskNode): Promise<void> {
 
 <template>
   <aside class="diskmap-sidebar">
-    <div class="diskmap-summary-card">
+    <div class="diskmap-summary-card compact">
       <div class="diskmap-summary-top">
-        <span class="sidebar-summary-label">{{ t("diskmap.diskUsage") }}</span>
+        <span class="sidebar-summary-label">{{ t("diskmap.wholeDisk") }}</span>
         <span class="mono-num diskmap-summary-count">
           {{ t("diskmap.itemsCount", { count: summaryCount }) }}
         </span>
@@ -140,18 +140,10 @@ async function reveal(node: DiskNode): Promise<void> {
       </div>
       <template v-if="diskmap.diskTotalBytes > 0">
         <ProgressBar :percent="usagePercent" />
-        <div class="diskmap-usage-caption mono-num">
-          {{
-            t("diskmap.usedOfTotal", {
-              used: formatBytes(diskmap.diskUsedBytes),
-              total: formatBytes(diskmap.diskTotalBytes),
-            })
-          }}
-        </div>
       </template>
     </div>
 
-    <Segmented v-model="viewModeModel" :options="viewOptions" />
+    <Segmented v-model="viewModeModel" :options="viewOptions" class="seg-pill sub-pill diskmap-view-seg" />
 
     <div class="diskmap-list-scroll">
       <template v-if="diskmap.viewMode === 'current'">

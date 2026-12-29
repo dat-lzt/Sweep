@@ -37,6 +37,32 @@ pub const APP_LOCK_RULES: &[AppLockRule] = &[
         modules: &[ModuleId::Junk],
     },
     AppLockRule {
+        app_label: "Chrome Headless",
+        match_exe_names: &["chrome-headless-shell", "chrome-headless-shell.exe"],
+        path_markers: &["/google/chrome-headless/", "\\google\\chrome-headless\\"],
+        modules: &[ModuleId::Junk],
+    },
+    AppLockRule {
+        app_label: "Lark / Feishu",
+        match_exe_names: &[
+            "feishu",
+            "feishu.exe",
+            "lark",
+            "lark.exe",
+            "lark helper",
+            "feishu helper",
+        ],
+        path_markers: &[
+            "/larkshell/",
+            "/com.bytedance.macos.feishu/",
+            "/com.electron.lark/",
+            "\\lark\\",
+            "\\feishu\\",
+            "\\larkshell\\",
+        ],
+        modules: &[ModuleId::Junk],
+    },
+    AppLockRule {
         app_label: "Edge",
         match_exe_names: &[
             "microsoft edge",
@@ -85,6 +111,19 @@ pub const APP_LOCK_RULES: &[AppLockRule] = &[
         match_exe_names: &["cargo", "cargo.exe", "rustc", "rustc.exe"],
         path_markers: &["/.cargo/", "\\.cargo\\", "/target"],
         modules: &[ModuleId::Dev],
+    },
+    AppLockRule {
+        app_label: "Rust toolchain",
+        match_exe_names: &[
+            "cargo",
+            "cargo.exe",
+            "rustc",
+            "rustc.exe",
+            "rustup",
+            "rustup.exe",
+        ],
+        path_markers: &["/puccinialin/"],
+        modules: &[ModuleId::Junk, ModuleId::Dev],
     },
     AppLockRule {
         app_label: "rustup",
@@ -156,9 +195,29 @@ pub const APP_LOCK_RULES: &[AppLockRule] = &[
         modules: &[ModuleId::Junk, ModuleId::Ai],
     },
     AppLockRule {
+        app_label: "Antigravity",
+        match_exe_names: &[
+            "antigravity",
+            "antigravity.exe",
+            "antigravity helper",
+            "antigravity helper (renderer)",
+        ],
+        path_markers: &[
+            "/com.google.antigravity/",
+            "/application support/antigravity/",
+            "\\antigravity\\",
+        ],
+        modules: &[ModuleId::Junk, ModuleId::Ai],
+    },
+    AppLockRule {
         app_label: "Codex",
         match_exe_names: &["codex", "codex.exe"],
-        path_markers: &["/.codex/", "\\.codex\\"],
+        path_markers: &[
+            "/.codex/",
+            "\\.codex\\",
+            "/caches/codex/",
+            "/application support/codex/",
+        ],
         modules: &[ModuleId::Junk, ModuleId::Ai],
     },
     AppLockRule {
@@ -525,5 +584,99 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn feishu_and_lark_lock_larkshell_cache() {
+        let feishu = vec![proc_info("Feishu", "/Applications/Lark.app/Contents/MacOS/Feishu")];
+        assert_eq!(
+            match_locked_apps(
+                "/Users/alice/Library/Caches/LarkShell",
+                &feishu,
+                ModuleId::Junk,
+                false
+            ),
+            vec!["Lark / Feishu"]
+        );
+        let lark_helper = vec![proc_info(
+            "Lark Helper",
+            "/Applications/Lark.app/Contents/Frameworks/Lark Helper",
+        )];
+        assert_eq!(
+            match_locked_apps(
+                "/Users/alice/Library/Caches/LarkShell",
+                &lark_helper,
+                ModuleId::Junk,
+                false
+            ),
+            vec!["Lark / Feishu"]
+        );
+    }
+
+    #[test]
+    fn antigravity_codex_puccinialin_and_chrome_headless_lock_properly() {
+        let ag = vec![proc_info(
+            "Antigravity",
+            "/Applications/Antigravity.app/Contents/MacOS/Antigravity",
+        )];
+        for module in [ModuleId::Junk, ModuleId::Ai] {
+            assert_eq!(
+                match_locked_apps(
+                    "/Users/alice/Library/Caches/com.google.antigravity",
+                    &ag,
+                    module,
+                    false
+                ),
+                vec!["Antigravity"]
+            );
+        }
+
+        let codex = vec![proc_info("codex", "/opt/homebrew/bin/codex")];
+        assert_eq!(
+            match_locked_apps(
+                "/Users/alice/Library/Caches/Codex",
+                &codex,
+                ModuleId::Junk,
+                false
+            ),
+            vec!["Codex"]
+        );
+
+        let cargo = vec![proc_info("cargo", "/Users/alice/.cargo/bin/cargo")];
+        assert_eq!(
+            match_locked_apps(
+                "/Users/alice/Library/Caches/puccinialin",
+                &cargo,
+                ModuleId::Junk,
+                false
+            ),
+            vec!["Rust toolchain"]
+        );
+
+        let chrome_only = vec![proc_info(
+            "Google Chrome",
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        )];
+        assert!(match_locked_apps(
+            "/Users/alice/Library/Caches/Google/Chrome-headless",
+            &chrome_only,
+            ModuleId::Junk,
+            false
+        )
+        .is_empty());
+
+        let headless = vec![proc_info(
+            "chrome-headless-shell",
+            "/Users/alice/Library/Caches/ms-playwright/chrome-headless-shell",
+        )];
+        assert_eq!(
+            match_locked_apps(
+                "/Users/alice/Library/Caches/Google/Chrome-headless",
+                &headless,
+                ModuleId::Junk,
+                false
+            ),
+            vec!["Chrome Headless"]
+        );
     }
 }

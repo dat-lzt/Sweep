@@ -39,6 +39,11 @@ function onExportMarkdown(): void {
   void sweep.exportCurrentMarkdownReport();
 }
 
+function onCopyMarkdown(): void {
+  closeExportMenu();
+  void sweep.copyCurrentMarkdownReport();
+}
+
 function onDocumentClick(event: MouseEvent): void {
   if (!exportMenuOpen.value) return;
   const target = event.target as Node | null;
@@ -100,18 +105,6 @@ onUnmounted(() => {
     </div>
 
     <div class="actionbar-right">
-      <button
-        type="button"
-        class="btn actionbar-btn actionbar-copy-btn"
-        :title="t('deep.actions.copyMarkdown')"
-        :aria-label="t('deep.actions.copyMarkdown')"
-        :disabled="sweep.scanning || sweep.cleaning"
-        @click="sweep.copyCurrentMarkdownReport()"
-      >
-        <Icon name="copy" :size="13" />
-        <span class="actionbar-copy-label">{{ t("deep.actions.copyMarkdown") }}</span>
-      </button>
-
       <div ref="exportMenuWrap" class="export-menu-wrap">
         <button
           ref="exportTriggerBtn"
@@ -124,10 +117,17 @@ onUnmounted(() => {
         >
           <Icon name="export" :size="13" />
           <span>{{ t("deep.actions.exportMenu") }}</span>
-          <Icon name="chevronDown" :size="12" />
         </button>
         <Transition name="fade-slide">
           <div v-if="exportMenuOpen" class="export-popover" role="menu">
+            <button
+              type="button"
+              class="export-popover-item"
+              role="menuitem"
+              @click="onCopyMarkdown"
+            >
+              {{ t("deep.actions.copyMarkdown") }}
+            </button>
             <button
               type="button"
               class="export-popover-item"

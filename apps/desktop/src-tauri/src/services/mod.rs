@@ -8,3 +8,5 @@ pub mod report_service;
 pub mod scan_service;
 pub mod startup_service;
 pub mod status_service;
+pub mod updates_service;
+pub mod utilities_service;

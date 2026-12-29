@@ -30,45 +30,42 @@ async function openTrashFolder(): Promise<void> {
 <template>
   <DialogSheet :open="open" :title="t('about.title')" max-width="460px" @close="emit('close')">
     <template #header-extra>
-      <span class="mono-num" style="font-size: 11.5px; color: var(--text-secondary)">
-        v{{ settingsStore.info?.version ?? "0.1.0" }} (Local)
+      <span class="badge badge-accent">
+        <span class="badge-dot" aria-hidden="true" />
+        <span>{{ t("about.badgeOffline") }}</span>
       </span>
     </template>
 
-    <div style="display: flex; align-items: center; gap: 14px; padding: 2px 0">
-      <BrandMark :size="56" />
-      <div style="min-width: 0">
-        <div style="font-size: 14px; font-weight: 600; color: var(--text-primary)">
-          {{ t("about.tagline") }}
-        </div>
-        <div style="font-size: 12px; color: var(--text-secondary); margin-top: 3px">
-          {{ t("about.taglineSub") }}
-        </div>
+    <div class="about-hero">
+      <BrandMark :size="68" />
+      <h2 class="about-name">{{ t("app.name") }}</h2>
+      <div class="about-meta mono-num">
+        v{{ settingsStore.info?.version ?? "0.1.0" }}
+        <template v-if="settingsStore.info?.os"> · {{ settingsStore.info.os }}</template>
+        <template v-if="settingsStore.info?.arch"> · {{ settingsStore.info.arch }}</template>
       </div>
+      <p class="about-tagline">{{ t("about.tagline") }} · {{ t("about.taglineSub") }}</p>
     </div>
 
-    <div class="group-card" style="padding: 12px 14px">
-      <div style="font-size: 11.5px; color: var(--text-secondary); margin-bottom: 6px">
-        {{ t("about.protectedReadonly") }}
+    <div class="about-spec-card">
+      <div class="about-spec-row">
+        <span class="about-spec-label">{{ t("about.policyLabel") }}</span>
+        <span class="about-spec-val">{{ t("about.policyValue") }}</span>
       </div>
-      <div
-        v-if="settingsStore.info?.protectedSummary.length"
-        class="mono"
-        style="font-size: 11.5px; color: var(--text-primary); line-height: 1.6"
-      >
-        {{ settingsStore.info.protectedSummary.join(" · ") }}
-      </div>
-      <div
-        v-else
-        class="mono"
-        style="font-size: 11.5px; color: var(--text-primary)"
-      >
-        /System · /Library/Apple · C:\Windows\System32
+      <div class="about-spec-row">
+        <span class="about-spec-label">{{ t("about.protectedTitle") }}</span>
+        <span class="about-spec-val mono">
+          {{
+            settingsStore.info?.protectedSummary.length
+              ? settingsStore.info.protectedSummary.join(" · ")
+              : "/System · /Library/Apple · C:\\Windows\\System32"
+          }}
+        </span>
       </div>
     </div>
 
     <template #footer>
-      <button type="button" class="btn" @click="openDoctorReport">
+      <button type="button" class="btn about-footer-lead" @click="openDoctorReport">
         <Icon name="stethoscope" :size="14" />
         <span>{{ t("status.doctorBtn") }}</span>
       </button>

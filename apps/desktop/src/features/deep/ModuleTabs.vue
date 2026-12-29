@@ -19,8 +19,13 @@ const modules: Array<{ id: ModuleId; icon: IconName }> = [
   { id: "ai", icon: "ai" },
 ];
 
+// Exclude uninstall (currently installed app bundles + live matched data dirs)
+// so sidebar total does not conflate installed software with cleanable space.
 const totalReviewBytes = computed(() =>
-  ALL_MODULES.reduce((acc, m) => acc + sweep.moduleStats[m].bytes, 0),
+  ALL_MODULES.filter((m) => m !== "uninstall").reduce(
+    (acc, m) => acc + sweep.moduleStats[m].bytes,
+    0,
+  ),
 );
 
 function select(mod: ModuleId): void {
@@ -40,7 +45,8 @@ function statLabel(mod: ModuleId): string {
 
 <template>
   <aside class="sidebar" role="tablist" aria-orientation="vertical">
-    <nav class="sidebar-nav" :aria-label="t('app.modeDeep')">
+    <div class="sidebar-top">
+      <nav class="sidebar-nav" :aria-label="t('app.modeDeep')">
       <button
         v-for="mod in modules"
         :key="mod.id"
@@ -60,6 +66,7 @@ function statLabel(mod: ModuleId): string {
         <span class="nav-metric">{{ statLabel(mod.id) }}</span>
       </button>
     </nav>
+    </div>
 
     <div class="sidebar-summary-card">
       <div>

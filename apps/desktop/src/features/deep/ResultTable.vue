@@ -27,11 +27,11 @@ const moduleIconMap: Record<ModuleId, IconName> = {
 
 const activeIcon = computed<IconName>(() => moduleIconMap[sweep.activeModule]);
 
-const riskFilters: Array<{ value: "all" | RiskLevel; labelKey: string; activeCls: string }> = [
-  { value: "all", labelKey: "deep.risk.all", activeCls: "active-all" },
-  { value: "safe", labelKey: "deep.risk.safe", activeCls: "active-safe" },
-  { value: "caution", labelKey: "deep.risk.caution", activeCls: "active-caution" },
-  { value: "advanced", labelKey: "deep.risk.advanced", activeCls: "active-advanced" },
+const riskFilters: Array<{ value: "all" | RiskLevel; labelKey: string; cls: string }> = [
+  { value: "all", labelKey: "deep.risk.all", cls: "chip-solid-all" },
+  { value: "safe", labelKey: "deep.risk.safe", cls: "chip-solid-safe" },
+  { value: "caution", labelKey: "deep.risk.caution", cls: "chip-solid-caution" },
+  { value: "advanced", labelKey: "deep.risk.advanced", cls: "chip-solid-advanced" },
 ];
 
 const keepOptions = computed<Array<{ value: KeepStrategy; label: string }>>(() => [
@@ -39,19 +39,6 @@ const keepOptions = computed<Array<{ value: KeepStrategy; label: string }>>(() =
   { value: "newest", label: t("deep.rail.keepNewest") },
   { value: "shallowest", label: t("deep.rail.keepShallowest") },
 ]);
-
-const maxItemBytes = computed(() =>
-  sweep.filteredItems.reduce((max, item) => Math.max(max, item.sizeBytes), 0),
-);
-
-const selectableVisible = computed(() =>
-  sweep.filteredItems.filter((item) => !isRowDisabled(item)),
-);
-
-const allVisibleSelected = computed(() => {
-  if (!selectableVisible.value.length) return false;
-  return selectableVisible.value.every((item) => item.selected);
-});
 
 const skippedSummaryText = computed(() => {
   const list = sweep.lastCleanDone?.skippedByApp;
@@ -67,14 +54,9 @@ const hasActiveDrawerFilters = computed(
 );
 
 function riskBadgeClass(risk: ScanItem["risk"]): string {
-  if (risk === "safe") return "badge-success";
-  if (risk === "caution") return "badge-caution";
-  return "badge-danger";
-}
-
-function sizeRatio(bytes: number): number {
-  if (maxItemBytes.value <= 0 || bytes <= 0) return 0;
-  return Math.max(6, (bytes / maxItemBytes.value) * 100);
+  if (risk === "safe") return "badge-solid-safe";
+  if (risk === "caution") return "badge-solid-caution";
+  return "badge-solid-advanced";
 }
 
 async function reveal(item: ScanItem): Promise<void> {
@@ -94,37 +76,30 @@ function isKeepDisabled(item: ScanItem): boolean {
 function isRowDisabled(item: ScanItem): boolean {
   return isKeepDisabled(item) || sweep.isItemUnselectable(item);
 }
-
-function toggleSelectAll(): void {
-  if (allVisibleSelected.value) {
-    sweep.deselectAllVisible();
-  } else {
-    sweep.selectAllVisible();
-  }
-}
 </script>
 
 <template>
-  <!-- W4 Single-Row Inline Toolbar -->
+  <!-- W4 Exact Single-Line Search, Colored Risk Pills & Strategy Segmented Pill -->
   <div class="deep-toolbar">
     <div class="deep-toolbar-left">
-      <div class="search-wrap">
+      <div class="search-wrap search-pill-wrap">
         <span class="search-icon"><Icon name="search" :size="14" /></span>
         <input
           v-model="sweep.filters.keyword"
           type="search"
-          class="text-input"
+          class="text-input search-pill-input"
           :placeholder="t('deep.rail.keywordPlaceholder')"
         />
       </div>
 
-      <div class="chip-group" role="group" :aria-label="t('deep.rail.riskLabel')">
+      <div class="chip-group w4-risk-group" role="group" :aria-label="t('deep.rail.riskLabel')">
         <button
           v-for="rf in riskFilters"
           :key="rf.value"
           type="button"
-          class="filter-chip"
-          :class="sweep.filters.risk === rf.value ? rf.activeCls : ''"
+          class="w4-risk-pill"
+          :class="[rf.cls, { active: sweep.filters.risk === rf.value, dimmed: sweep.filters.risk !== 'all' && sweep.filters.risk !== rf.value }]"
+          :aria-pressed="sweep.filters.risk === rf.value"
           @click="sweep.filters.risk = rf.value"
         >
           {{ t(rf.labelKey) }}
@@ -135,7 +110,7 @@ function toggleSelectAll(): void {
     <div class="deep-toolbar-right">
       <div
         v-if="sweep.activeModule !== 'trash'"
-        class="seg"
+        class="seg seg-pill w4-strategy-seg"
         role="group"
         :aria-label="t('deep.rail.strategyTitle')"
       >
@@ -150,7 +125,7 @@ function toggleSelectAll(): void {
         </button>
         <button
           type="button"
-          class="seg-btn"
+          class="seg-btn strategy-danger-btn"
           :class="{ 'active-danger': sweep.deleteStrategy === 'permanent' }"
           :disabled="sweep.cleaning"
           @click="sweep.deleteStrategy = 'permanent'"
@@ -158,22 +133,20 @@ function toggleSelectAll(): void {
           {{ t("deep.rail.strategyPermanentShort") }}
         </button>
       </div>
-      <span
-        v-if="sweep.deleteStrategy === 'permanent' || sweep.activeModule === 'trash'"
-        class="badge badge-danger"
-      >
+
+      <span class="w4-confirm-note">
         {{ t("deep.rail.confirmBadge") }}
       </span>
 
       <button
         type="button"
-        class="btn btn-sm"
-        :class="{ 'btn-primary': hasActiveDrawerFilters }"
+        class="btn btn-icon-plain w4-filter-icon-btn"
+        :class="{ active: hasActiveDrawerFilters }"
         :title="t('deep.actions.filters')"
+        :aria-label="t('deep.actions.filters')"
         @click="emit('open-filters')"
       >
-        <Icon name="sliders" :size="13" />
-        <span>{{ t("deep.actions.filters") }}</span>
+        <Icon name="sliders" :size="15" />
       </button>
     </div>
   </div>
@@ -227,17 +200,17 @@ function toggleSelectAll(): void {
   <!-- Inline Scan Progress -->
   <div
     v-if="sweep.scanning && sweep.quickProgress?.module === sweep.activeModule"
-    style="padding: 9px 16px; border-bottom: 1px solid var(--border); flex-shrink: 0"
+    style="padding: 6px 20px; flex-shrink: 0"
   >
     <ProgressBar indeterminate />
-    <div class="mono truncate" style="font-size: 11px; color: var(--text-muted); margin-top: 5px">
+    <div class="mono truncate" style="font-size: 11px; color: var(--text-muted); margin-top: 4px">
       {{ sweep.quickProgress?.currentPath }}
     </div>
   </div>
 
-  <!-- Main Glass Data Table -->
+  <!-- W4 Borderless Card List (no thead, inline badges, selected glass strip vs bare keep row) -->
   <div class="table-stage">
-    <div class="glass-panel table-card">
+    <div class="table-card">
       <EmptyState
         v-if="!sweep.scannedModules.has(sweep.activeModule) && !sweep.currentModuleItems.length"
         :title="t('deep.table.emptyTitle')"
@@ -263,137 +236,107 @@ function toggleSelectAll(): void {
         icon="shield"
       />
 
-      <div v-else class="table-scroll">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th scope="col" class="col-check">
-                <input
-                  type="checkbox"
-                  class="check-box"
-                  :checked="allVisibleSelected"
-                  :disabled="!selectableVisible.length || sweep.cleaning"
-                  :aria-label="t('deep.actions.selectAll')"
-                  @change="toggleSelectAll"
-                />
-              </th>
-              <th scope="col">{{ t("deep.table.item") }}</th>
-              <th scope="col" class="col-risk">{{ t("deep.table.riskAndAttr") }}</th>
-              <th scope="col" class="col-size">{{ t("deep.table.size") }}</th>
-              <th scope="col" class="col-actions">{{ t("deep.table.actions") }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="item in sweep.filteredItems"
-              :key="item.id"
-              :class="{
-                'selected-row': item.selected && !item.isKeepCandidate,
-                'keep-row': item.isKeepCandidate,
-              }"
+      <div v-else class="w4-list-scroll" role="list">
+        <div
+          v-for="item in sweep.filteredItems"
+          :key="item.id"
+          role="listitem"
+          class="w4-card-row"
+          :class="{
+            selected: item.selected && !item.isKeepCandidate,
+            keep: item.isKeepCandidate,
+          }"
+        >
+          <input
+            type="checkbox"
+            class="check-box w4-row-check"
+            :checked="item.selected"
+            :disabled="isRowDisabled(item) || sweep.cleaning"
+            :aria-label="item.name"
+            @change="sweep.toggleItem(item.id)"
+          />
+
+          <div class="w4-row-main">
+            <div class="w4-row-title-line">
+              <span class="item-title truncate">{{ item.name }}</span>
+              <span v-if="item.isKeepCandidate" class="badge badge-solid-keep">
+                {{ t("deep.table.keepBadge") }}
+              </span>
+              <span v-if="item.confidence === 'exact'" class="badge badge-solid-exact">
+                {{ t("deep.table.exactBadge") }}
+              </span>
+              <span v-else-if="item.confidence === 'fuzzy'" class="badge badge-solid-caution">
+                {{ t("deep.table.fuzzyBadge") }}
+              </span>
+              <span
+                v-if="!item.isKeepCandidate"
+                class="badge"
+                :class="riskBadgeClass(item.risk)"
+              >
+                {{ t(`deep.risk.${item.risk}`) }}
+              </span>
+              <span v-if="item.readOnly" class="badge badge-solid-caution">
+                {{ t("deep.table.readOnlyBadge") }}
+              </span>
+              <span
+                v-if="item.lockedBy?.length"
+                class="badge badge-solid-caution"
+                :title="item.lockedBy.join(', ')"
+              >
+                {{ t("deep.table.lockedBadge") }}
+              </span>
+              <span
+                v-if="item.hasActiveSocket"
+                class="badge badge-solid-caution"
+                :title="t('skip.activeSocket')"
+              >
+                {{ t("deep.table.activeSocketBadge") }}
+              </span>
+            </div>
+
+            <div class="item-path-row">
+              <span class="item-path truncate" :title="item.path">
+                {{ shortenPath(item.path, 76) }}
+              </span>
+              <span
+                v-if="item.logicalSizeBytes != null && item.logicalSizeBytes !== item.sizeBytes"
+                class="size-logical mono-num"
+              >
+                · {{ t("deep.table.logicalSizeHint", { size: formatBytes(item.logicalSizeBytes) }) }}
+              </span>
+              <span
+                v-if="item.lockedBy?.length"
+                class="item-locked-app"
+                :title="item.lockedBy.join(', ')"
+              >
+                · {{ item.lockedBy.join(", ") }}
+              </span>
+            </div>
+          </div>
+
+          <div class="w4-row-tail">
+            <span class="w4-row-size mono-num">
+              {{ formatBytes(item.sizeBytes) }}
+            </span>
+            <button
+              type="button"
+              class="row-text-btn"
+              :title="t('deep.actions.reveal')"
+              @click="reveal(item)"
             >
-              <td class="col-check">
-                <input
-                  type="checkbox"
-                  class="check-box"
-                  :checked="item.selected"
-                  :disabled="isRowDisabled(item) || sweep.cleaning"
-                  :aria-label="item.name"
-                  @change="sweep.toggleItem(item.id)"
-                />
-              </td>
-              <td>
-                <div class="item-title truncate">{{ item.name }}</div>
-                <div class="item-path-row">
-                  <span class="item-path truncate" :title="item.path">
-                    {{ shortenPath(item.path, 68) }}
-                  </span>
-                  <span
-                    v-if="item.lockedBy?.length"
-                    class="item-locked-app"
-                    :title="item.lockedBy.join(', ')"
-                  >
-                    · {{ item.lockedBy.join(", ") }}
-                  </span>
-                </div>
-              </td>
-              <td class="col-risk">
-                <div class="risk-badges">
-                  <span v-if="item.isKeepCandidate" class="badge badge-caution">
-                    {{ t("deep.table.keepBadge") }}
-                  </span>
-                  <span v-if="item.confidence === 'exact'" class="badge badge-success">
-                    {{ t("deep.table.exactBadge") }}
-                  </span>
-                  <span v-else-if="item.confidence === 'fuzzy'" class="badge">
-                    {{ t("deep.table.fuzzyBadge") }}
-                  </span>
-                  <span v-if="!item.isKeepCandidate" class="badge" :class="riskBadgeClass(item.risk)">
-                    {{ t(`deep.risk.${item.risk}`) }}
-                  </span>
-                  <span v-if="item.readOnly" class="badge badge-caution">
-                    {{ t("deep.table.readOnlyBadge") }}
-                  </span>
-                  <span
-                    v-if="item.lockedBy?.length"
-                    class="badge badge-caution"
-                    :title="item.lockedBy.join(', ')"
-                  >
-                    {{ t("deep.table.lockedBadge") }}
-                  </span>
-                  <span
-                    v-if="item.hasActiveSocket"
-                    class="badge badge-caution"
-                    :title="t('skip.activeSocket')"
-                  >
-                    {{ t("deep.table.activeSocketBadge") }}
-                  </span>
-                </div>
-              </td>
-              <td class="col-size">
-                <div class="size-cell">
-                  <span class="mono-num" style="font-size: 12.5px; color: var(--text-primary)">
-                    {{ formatBytes(item.sizeBytes) }}
-                  </span>
-                  <span
-                    v-if="item.logicalSizeBytes != null && item.logicalSizeBytes !== item.sizeBytes"
-                    class="size-logical mono-num"
-                  >
-                    {{ t("deep.table.logicalSizeHint", { size: formatBytes(item.logicalSizeBytes) }) }}
-                  </span>
-                  <div v-if="item.sizeBytes > 0" class="size-bar">
-                    <div
-                      class="size-bar-fill"
-                      :class="item.risk"
-                      :style="{ width: `${sizeRatio(item.sizeBytes)}%` }"
-                    />
-                  </div>
-                </div>
-              </td>
-              <td class="col-actions">
-                <div class="row-actions">
-                  <button
-                    type="button"
-                    class="row-text-btn"
-                    :title="t('deep.actions.reveal')"
-                    @click="reveal(item)"
-                  >
-                    {{ t("deep.actions.revealShort") }}
-                  </button>
-                  <button
-                    v-if="item.module !== 'trash' && !item.readOnly"
-                    type="button"
-                    class="row-text-btn"
-                    :title="t('deep.actions.whitelist')"
-                    @click="sweep.whitelistAndRemove(item)"
-                  >
-                    {{ t("deep.actions.whitelistShort") }}
-                  </button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+              {{ t("deep.actions.revealShort") }}
+            </button>
+            <button
+              v-if="item.module !== 'trash' && !item.readOnly"
+              type="button"
+              class="row-text-btn"
+              :title="t('deep.actions.whitelist')"
+              @click="sweep.whitelistAndRemove(item)"
+            >
+              {{ t("deep.actions.whitelistShort") }}
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   </div>

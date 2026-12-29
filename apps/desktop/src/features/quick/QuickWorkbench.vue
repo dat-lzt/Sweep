@@ -53,10 +53,42 @@ async function openSystemTrash(): Promise<void> {
     // Non-fatal in browser preview
   }
 }
+
+function setMode(next: "quick" | "deep"): void {
+  if (sweep.scanning || sweep.cleaning || sweep.mode === next) return;
+  sweep.setMode(next);
+}
 </script>
 
 <template>
   <main class="quick-shell">
+    <div class="quick-subnav">
+      <div class="seg seg-pill sub-pill" role="tablist" :aria-label="t('nav.clean')">
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="sweep.mode === 'quick'"
+          class="seg-btn"
+          :class="{ active: sweep.mode === 'quick' }"
+          :disabled="sweep.scanning || sweep.cleaning"
+          @click="setMode('quick')"
+        >
+          {{ t("app.modeQuick") }}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="sweep.mode === 'deep'"
+          class="seg-btn"
+          :class="{ active: sweep.mode === 'deep' }"
+          :disabled="sweep.scanning || sweep.cleaning"
+          @click="setMode('deep')"
+        >
+          {{ t("app.modeDeep") }}
+        </button>
+      </div>
+    </div>
+
     <div class="quick-stage">
       <!-- W1 · IDLE: CNC Brushed Titanium Vernier Dial -->
       <div v-if="sweep.quickPhase === 'idle'" class="quick-center">

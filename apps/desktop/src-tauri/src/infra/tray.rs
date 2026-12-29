@@ -3,12 +3,13 @@ use std::sync::Arc;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 use crate::domain::error::SweepError;
 use crate::domain::settings::SettingsV1;
 
 pub const TRAY_ID: &str = "sweep-tray";
+pub const TRAY_POPOVER_LABEL: &str = "tray-popover";
 const MENU_OPEN_ID: &str = "open";
 const MENU_QUIT_ID: &str = "quit";
 
@@ -74,11 +75,48 @@ pub fn format_tray_title(cpu_percent: f32, mem_percent: f32) -> String {
 }
 
 pub fn restore_main_window(app: &AppHandle) {
+    if let Some(pop) = app.get_webview_window(TRAY_POPOVER_LABEL) {
+        let _ = pop.hide();
+    }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
+}
+
+pub fn toggle_tray_popover(app: &AppHandle) -> Result<(), SweepError> {
+    if let Some(win) = app.get_webview_window(TRAY_POPOVER_LABEL) {
+        if win.is_visible().unwrap_or(false) {
+            let _ = win.hide();
+        } else {
+            let _ = win.show();
+            let _ = win.set_focus();
+        }
+        return Ok(());
+    }
+    let builder = WebviewWindowBuilder::new(
+        app,
+        TRAY_POPOVER_LABEL,
+        WebviewUrl::App("index.html?view=tray".into()),
+    )
+    .title("Sweep")
+    .inner_size(360.0, 520.0)
+    .resizable(false)
+    .decorations(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .focused(true);
+    let win = builder
+        .build()
+        .map_err(|e| SweepError::io(None, format!("tray_popover_build:{e}")))?;
+    let win_blur = win.clone();
+    win.on_window_event(move |event| {
+        if matches!(event, tauri::WindowEvent::Focused(false)) {
+            let _ = win_blur.hide();
+        }
+    });
+    Ok(())
 }
 
 pub fn apply_tray_config(app: &AppHandle, settings: &SettingsV1) -> Result<(), SweepError> {
@@ -118,7 +156,7 @@ pub fn apply_tray_config(app: &AppHandle, settings: &SettingsV1) -> Result<(), S
                     ..
                 } = event
                 {
-                    restore_main_window(tray.app_handle());
+                    let _ = toggle_tray_popover(tray.app_handle());
                 }
             });
 

@@ -14,6 +14,8 @@ use crate::domain::rules::uninstall::InstalledApp;
 use crate::domain::startup::StartupEntry;
 use crate::domain::status::{BatteryMetrics, FanMetrics, GpuMetrics};
 use crate::domain::types::OsKind;
+use crate::domain::updates::{is_valid_package_id, UpdateEntry, UpdateSource, UpdateSourceError};
+use crate::domain::utilities::{ExternalVolume, PrivacyStatus};
 use crate::infra::fs_safe::is_symlink;
 
 #[cfg(target_os = "macos")]
@@ -162,6 +164,156 @@ pub trait PlatformAdapter: Send + Sync {
             false,
         ))
     }
+    fn check_updates(&self, _include_ai_cli: bool) -> (Vec<UpdateEntry>, Vec<UpdateSourceError>) {
+        (Vec::new(), Vec::new())
+    }
+    fn run_update(&self, _entry: &UpdateEntry) -> Result<(), SweepError> {
+        Err(SweepError::new(
+            ErrorCode::PermissionDenied,
+            None,
+            Some("unsupported_platform".into()),
+            false,
+        ))
+    }
+    fn list_external_volumes(&self) -> Vec<ExternalVolume> {
+        Vec::new()
+    }
+    fn eject_external_volume(&self, _device_id: &str) -> Result<(), SweepError> {
+        Err(SweepError::new(
+            ErrorCode::PermissionDenied,
+            None,
+            Some("unsupported_platform".into()),
+            false,
+        ))
+    }
+    fn privacy_status(&self) -> PrivacyStatus {
+        PrivacyStatus {
+            camera_active: false,
+            microphone_active: false,
+            supported: false,
+            reason_key: Some("utilities.privacyUnsupported".to_string()),
+        }
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+pub(crate) fn build_update_command_args(entry: &UpdateEntry) -> Result<Vec<String>, SweepError> {
+    if !is_valid_package_id(entry.source, &entry.package_id) {
+        return Err(SweepError::new(
+            ErrorCode::InvalidPath,
+            None,
+            Some("invalid_package_id".into()),
+            false,
+        ));
+    }
+    let id = entry.package_id.clone();
+    match entry.source {
+        UpdateSource::Homebrew => {
+            if entry.is_cask == Some(true) {
+                Ok(vec!["upgrade".into(), "--cask".into(), id])
+            } else {
+                Ok(vec!["upgrade".into(), "--formula".into(), id])
+            }
+        }
+        UpdateSource::Mas => Ok(vec!["upgrade".into(), id]),
+        UpdateSource::AiCli => Ok(vec!["install".into(), "-g".into(), format!("{id}@latest")]),
+        UpdateSource::Winget => Ok(vec![
+            "upgrade".into(),
+            "--id".into(),
+            id,
+            "--exact".into(),
+            "--silent".into(),
+            "--accept-package-agreements".into(),
+            "--accept-source-agreements".into(),
+        ]),
+        UpdateSource::Scoop => Ok(vec!["update".into(), id]),
+        UpdateSource::Sparkle | UpdateSource::Direct => Err(SweepError::new(
+            ErrorCode::PermissionDenied,
+            None,
+            Some("manual_only".into()),
+            false,
+        )),
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+pub(crate) fn classify_update_error(source: UpdateSource, stderr_text: &str) -> SweepError {
+    let lower = stderr_text.to_ascii_lowercase();
+    let snippet: String = stderr_text
+        .lines()
+        .map(str::trim)
+        .rfind(|l| !l.is_empty())
+        .unwrap_or(source.as_str())
+        .chars()
+        .take(240)
+        .collect();
+    if lower.contains("sudo")
+        || lower.contains("permission denied")
+        || lower.contains("operation not permitted")
+        || lower.contains("access is denied")
+        || lower.contains("elevation")
+        || lower.contains("administrator")
+    {
+        SweepError::new(ErrorCode::PermissionDenied, None, Some(snippet), false)
+    } else {
+        SweepError::new(ErrorCode::IoError, None, Some(snippet), true)
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+pub(crate) fn extract_sparkle_entry_from_json(
+    json: &str,
+    bundle_path: &Path,
+) -> Option<UpdateEntry> {
+    let value: serde_json::Value = serde_json::from_str(json).ok()?;
+    let feed = value.get("SUFeedURL")?.as_str()?.trim();
+    if feed.is_empty() {
+        return None;
+    }
+    let bundle_id = value
+        .get("CFBundleIdentifier")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| {
+            bundle_path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("app")
+        });
+    let name = value
+        .get("CFBundleDisplayName")
+        .or_else(|| value.get("CFBundleName"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| {
+            bundle_path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or(bundle_id)
+        });
+    let current = value
+        .get("CFBundleShortVersionString")
+        .or_else(|| value.get("CFBundleVersion"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .unwrap_or("")
+        .to_string();
+    Some(UpdateEntry {
+        id: crate::domain::updates::make_update_id(UpdateSource::Sparkle, bundle_id),
+        package_id: bundle_id.to_string(),
+        name: name.to_string(),
+        source: UpdateSource::Sparkle,
+        is_cask: None,
+        current_version: current,
+        latest_version: String::new(),
+        can_auto_update: false,
+        status: crate::domain::updates::UpdateItemStatus::ManualOnly,
+        install_path: Some(bundle_path.to_string_lossy().to_string()),
+        reason_key: Some("updates.manualUpdateHint".to_string()),
+        detail: None,
+    })
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -214,25 +366,32 @@ pub(crate) fn run_cmd_status_with_timeout(
     }
 }
 
-#[cfg(target_os = "macos")]
-pub(crate) fn run_cmd_output_with_status(
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+pub(crate) fn run_cmd_output_with_stderr(
     cmd: &mut std::process::Command,
     timeout: std::time::Duration,
-) -> Option<(bool, Vec<u8>)> {
+) -> Option<(bool, Vec<u8>, Vec<u8>)> {
     use std::io::Read;
     use std::process::Stdio;
     use std::thread;
     use std::time::{Duration, Instant};
 
-    const MAX_CAPTURE_BYTES: u64 = 1024 * 1024;
+    const MAX_STDOUT_BYTES: u64 = 1024 * 1024;
+    const MAX_STDERR_BYTES: u64 = 64 * 1024;
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+        .stderr(Stdio::piped());
     let mut child = cmd.spawn().ok()?;
     let stdout = child.stdout.take()?;
-    let reader = thread::spawn(move || {
+    let stderr = child.stderr.take()?;
+    let out_reader = thread::spawn(move || {
         let mut buf = Vec::new();
-        let _ = stdout.take(MAX_CAPTURE_BYTES).read_to_end(&mut buf);
+        let _ = stdout.take(MAX_STDOUT_BYTES).read_to_end(&mut buf);
+        buf
+    });
+    let err_reader = thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = stderr.take(MAX_STDERR_BYTES).read_to_end(&mut buf);
         buf
     });
     let deadline = Instant::now() + timeout;
@@ -243,7 +402,8 @@ pub(crate) fn run_cmd_output_with_status(
                 if Instant::now() >= deadline {
                     let _ = child.kill();
                     let _ = child.wait();
-                    let _ = reader.join();
+                    let _ = out_reader.join();
+                    let _ = err_reader.join();
                     return None;
                 }
                 thread::sleep(Duration::from_millis(15));
@@ -251,13 +411,23 @@ pub(crate) fn run_cmd_output_with_status(
             Err(_) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                let _ = reader.join();
+                let _ = out_reader.join();
+                let _ = err_reader.join();
                 return None;
             }
         }
     };
-    let bytes = reader.join().ok()?;
-    Some((succeeded, bytes))
+    let out_bytes = out_reader.join().ok()?;
+    let err_bytes = err_reader.join().ok()?;
+    Some((succeeded, out_bytes, err_bytes))
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+pub(crate) fn run_cmd_output_with_status(
+    cmd: &mut std::process::Command,
+    timeout: std::time::Duration,
+) -> Option<(bool, Vec<u8>)> {
+    run_cmd_output_with_stderr(cmd, timeout).map(|(ok, out, _err)| (ok, out))
 }
 
 #[cfg(target_os = "macos")]
@@ -495,5 +665,82 @@ mod tests {
         let (used, total) = current_adapter().disk_usage_bytes(Path::new("/"));
         assert!(total > 0);
         assert!(used <= total);
+    }
+
+    #[test]
+    fn build_update_command_args_validates_and_builds_allowlisted_argv() {
+        use crate::domain::updates::UpdateItemStatus;
+        let base = |source, package_id: &str, is_cask| UpdateEntry {
+            id: "x".into(),
+            package_id: package_id.into(),
+            name: package_id.into(),
+            source,
+            is_cask,
+            current_version: "1.0.0".into(),
+            latest_version: "1.1.0".into(),
+            can_auto_update: true,
+            status: UpdateItemStatus::Available,
+            install_path: None,
+            reason_key: None,
+            detail: None,
+        };
+        assert_eq!(
+            build_update_command_args(&base(UpdateSource::Homebrew, "jq", Some(false))).unwrap(),
+            vec!["upgrade", "--formula", "jq"]
+        );
+        assert_eq!(
+            build_update_command_args(&base(UpdateSource::Homebrew, "raycast", Some(true))).unwrap(),
+            vec!["upgrade", "--cask", "raycast"]
+        );
+        assert_eq!(
+            build_update_command_args(&base(UpdateSource::Mas, "497799835", None)).unwrap(),
+            vec!["upgrade", "497799835"]
+        );
+        assert_eq!(
+            build_update_command_args(&base(UpdateSource::AiCli, "@openai/codex", None)).unwrap(),
+            vec!["install", "-g", "@openai/codex@latest"]
+        );
+        assert_eq!(
+            build_update_command_args(&base(
+                UpdateSource::Winget,
+                "Microsoft.VisualStudioCode",
+                None
+            ))
+            .unwrap(),
+            vec![
+                "upgrade",
+                "--id",
+                "Microsoft.VisualStudioCode",
+                "--exact",
+                "--silent",
+                "--accept-package-agreements",
+                "--accept-source-agreements"
+            ]
+        );
+        assert_eq!(
+            build_update_command_args(&base(UpdateSource::Scoop, "extras/fzf", None)).unwrap(),
+            vec!["update", "extras/fzf"]
+        );
+        assert!(build_update_command_args(&base(UpdateSource::Homebrew, "--bad", Some(false))).is_err());
+        assert!(build_update_command_args(&base(UpdateSource::Sparkle, "com.a.b", None)).is_err());
+    }
+
+    #[test]
+    fn extract_sparkle_entry_reads_su_feed_url_without_network() {
+        let with_feed = r#"{
+            "CFBundleIdentifier": "com.example.App",
+            "CFBundleDisplayName": "Example App",
+            "CFBundleShortVersionString": "2.1.0",
+            "SUFeedURL": "https://example.com/appcast.xml"
+        }"#;
+        let entry = extract_sparkle_entry_from_json(with_feed, Path::new("/Applications/Example.app"))
+            .unwrap();
+        assert_eq!(entry.source, UpdateSource::Sparkle);
+        assert!(!entry.can_auto_update);
+        assert_eq!(entry.reason_key.as_deref(), Some("updates.manualUpdateHint"));
+        assert_eq!(entry.current_version, "2.1.0");
+
+        let no_feed = r#"{"CFBundleIdentifier": "com.example.NoFeed"}"#;
+        assert!(extract_sparkle_entry_from_json(no_feed, Path::new("/Applications/NoFeed.app")).is_none());
     }
 }

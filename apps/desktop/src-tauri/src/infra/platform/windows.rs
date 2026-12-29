@@ -19,9 +19,17 @@ use crate::domain::startup::{
     StartupEntry, StartupKind, StartupScope,
 };
 use crate::domain::types::{ModuleId, OsKind};
+use crate::domain::updates::{
+    parse_npm_outdated_json, parse_scoop_status, parse_winget_upgrade_table, UpdateEntry,
+    UpdateSource, UpdateSourceError,
+};
+use crate::domain::utilities::{
+    is_valid_disk_device_id, parse_windows_removable_volumes_json, ExternalVolume, PrivacyStatus,
+};
 use crate::infra::fs_safe::is_symlink;
 use crate::infra::platform::{
-    collect_running_exe_paths, discover_rustup_toolchains, run_cmd_status_with_timeout,
+    build_update_command_args, classify_update_error, collect_running_exe_paths,
+    discover_rustup_toolchains, run_cmd_output_with_stderr, run_cmd_status_with_timeout,
     stable_prefixed_id, system_time_to_ms, NamedLocation, PlatformAdapter,
 };
 use crate::infra::scanner::dir_size_stats_no_follow;
@@ -681,6 +689,162 @@ impl PlatformAdapter for WindowsAdapter {
                 false,
             )),
             None => Err(SweepError::io(None, format!("kill_failed:{pid}"))),
+        }
+    }
+
+    fn check_updates(&self, include_ai_cli: bool) -> (Vec<UpdateEntry>, Vec<UpdateSourceError>) {
+        let mut entries = Vec::new();
+        let mut errors = Vec::new();
+        let read_timeout = Duration::from_secs(30);
+
+        let mut winget = Command::new("winget");
+        winget.args(["upgrade", "--include-unknown", "--accept-source-agreements"]);
+        winget.creation_flags(CREATE_NO_WINDOW);
+        if let Some((ok, stdout, stderr)) = run_cmd_output_with_stderr(&mut winget, read_timeout) {
+            if ok {
+                entries.append(&mut parse_winget_upgrade_table(&String::from_utf8_lossy(
+                    &stdout,
+                )));
+            } else if !stderr.is_empty() {
+                let err = classify_update_error(
+                    UpdateSource::Winget,
+                    &String::from_utf8_lossy(&stderr),
+                );
+                errors.push(UpdateSourceError {
+                    source: UpdateSource::Winget,
+                    reason_key: "updates.sourceFailed".to_string(),
+                    detail: err.detail,
+                });
+            }
+        }
+
+        let mut scoop = Command::new("scoop");
+        scoop.arg("status");
+        scoop.creation_flags(CREATE_NO_WINDOW);
+        if let Some((ok, stdout, _stderr)) = run_cmd_output_with_stderr(&mut scoop, read_timeout) {
+            if ok {
+                entries.append(&mut parse_scoop_status(&String::from_utf8_lossy(&stdout)));
+            }
+        }
+
+        if include_ai_cli {
+            let mut npm = Command::new("npm.cmd");
+            npm.args(["outdated", "-g", "--json"]);
+            npm.creation_flags(CREATE_NO_WINDOW);
+            if let Some((_ok, stdout, stderr)) = run_cmd_output_with_stderr(&mut npm, read_timeout) {
+                let text = String::from_utf8_lossy(&stdout);
+                if !text.trim().is_empty() {
+                    match parse_npm_outdated_json(&text) {
+                        Ok(mut parsed) => entries.append(&mut parsed),
+                        Err(detail) => errors.push(UpdateSourceError {
+                            source: UpdateSource::AiCli,
+                            reason_key: "updates.sourceFailed".to_string(),
+                            detail: Some(detail),
+                        }),
+                    }
+                } else if !stderr.is_empty() {
+                    let err = classify_update_error(
+                        UpdateSource::AiCli,
+                        &String::from_utf8_lossy(&stderr),
+                    );
+                    errors.push(UpdateSourceError {
+                        source: UpdateSource::AiCli,
+                        reason_key: "updates.sourceFailed".to_string(),
+                        detail: err.detail,
+                    });
+                }
+            }
+        }
+
+        (entries, errors)
+    }
+
+    fn run_update(&self, entry: &UpdateEntry) -> Result<(), SweepError> {
+        let args = build_update_command_args(entry)?;
+        let bin = match entry.source {
+            UpdateSource::Winget => "winget",
+            UpdateSource::Scoop => "scoop",
+            UpdateSource::AiCli => "npm.cmd",
+            _ => {
+                return Err(SweepError::new(
+                    ErrorCode::PermissionDenied,
+                    None,
+                    Some("unsupported_platform".into()),
+                    false,
+                ));
+            }
+        };
+        let mut cmd = Command::new(bin);
+        cmd.args(&args);
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        match run_cmd_output_with_stderr(&mut cmd, Duration::from_secs(180)) {
+            Some((true, _, _)) => Ok(()),
+            Some((false, stdout, stderr)) => {
+                let err_text = if stderr.is_empty() { stdout } else { stderr };
+                Err(classify_update_error(
+                    entry.source,
+                    &String::from_utf8_lossy(&err_text),
+                ))
+            }
+            None => Err(SweepError::new(
+                ErrorCode::IoError,
+                None,
+                Some("update_timeout".into()),
+                true,
+            )),
+        }
+    }
+
+    fn list_external_volumes(&self) -> Vec<ExternalVolume> {
+        let mut cmd = Command::new("powershell");
+        cmd.args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "Get-Volume | Where-Object { $_.DriveType -eq 'Removable' -and $_.DriveLetter } | Select-Object DriveLetter,FileSystemLabel,Size | ConvertTo-Json -Compress",
+        ]);
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        let Some((true, stdout, _)) =
+            run_cmd_output_with_stderr(&mut cmd, Duration::from_secs(6))
+        else {
+            return Vec::new();
+        };
+        parse_windows_removable_volumes_json(&String::from_utf8_lossy(&stdout))
+    }
+
+    fn eject_external_volume(&self, device_id: &str) -> Result<(), SweepError> {
+        let trimmed = device_id.trim();
+        if !is_valid_disk_device_id(OsKind::Windows, trimmed) {
+            return Err(SweepError::new(
+                ErrorCode::InvalidPath,
+                None,
+                Some("invalid_device_id".into()),
+                false,
+            ));
+        }
+        let letter = trimmed.trim_end_matches(':').to_ascii_uppercase();
+        let script = format!(
+            "(New-Object -ComObject Shell.Application).NameSpace(17).ParseName('{letter}:').InvokeVerb('Eject')"
+        );
+        let mut cmd = Command::new("powershell");
+        cmd.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        match run_cmd_output_with_stderr(&mut cmd, Duration::from_secs(12)) {
+            Some((true, _, _)) => Ok(()),
+            Some((false, _, stderr)) => Err(SweepError::io(
+                None,
+                String::from_utf8_lossy(&stderr).trim().chars().take(200).collect::<String>(),
+            )),
+            None => Err(SweepError::io(None, "eject_timeout")),
+        }
+    }
+
+    fn privacy_status(&self) -> PrivacyStatus {
+        PrivacyStatus {
+            camera_active: false,
+            microphone_active: false,
+            supported: false,
+            reason_key: Some("utilities.privacyUnsupported".to_string()),
         }
     }
 }

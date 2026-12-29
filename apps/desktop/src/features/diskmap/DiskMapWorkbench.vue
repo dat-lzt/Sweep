@@ -142,21 +142,24 @@ function onCancelTrash(): void {
           <button
             v-if="diskmap.scanning"
             type="button"
-            class="btn btn-sm"
+            class="btn btn-icon-plain diskmap-refresh-btn"
+            :title="t('diskmap.cancelScan')"
+            :aria-label="t('diskmap.cancelScan')"
             @click="diskmap.cancelScan()"
           >
-            <Icon name="x" :size="13" />
-            <span>{{ t("diskmap.cancelScan") }}</span>
+            <Icon name="x" :size="14" />
           </button>
           <button
             v-else
             type="button"
-            class="btn btn-sm"
-            :class="{ 'btn-primary': !diskmap.rootNode }"
+            class="btn"
+            :class="diskmap.rootNode ? 'btn-icon-plain diskmap-refresh-btn' : 'btn-sm btn-primary'"
+            :title="diskmap.rootNode ? t('diskmap.refresh') : t('diskmap.scanDisk')"
+            :aria-label="diskmap.rootNode ? t('diskmap.refresh') : t('diskmap.scanDisk')"
             @click="handleStartOrRefresh"
           >
-            <Icon name="refresh" :size="13" />
-            <span>{{ diskmap.rootNode ? t("diskmap.refresh") : t("diskmap.scanDisk") }}</span>
+            <Icon name="refresh" :size="14" />
+            <span v-if="!diskmap.rootNode">{{ t("diskmap.scanDisk") }}</span>
           </button>
         </div>
       </div>
