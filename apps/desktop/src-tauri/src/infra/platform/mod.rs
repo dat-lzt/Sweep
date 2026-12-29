@@ -260,7 +260,7 @@ pub(crate) fn classify_update_error(source: UpdateSource, stderr_text: &str) -> 
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows", test))]
+#[cfg(any(target_os = "macos", test))]
 pub(crate) fn extract_sparkle_entry_from_json(
     json: &str,
     bundle_path: &Path,
@@ -422,7 +422,7 @@ pub(crate) fn run_cmd_output_with_stderr(
     Some((succeeded, out_bytes, err_bytes))
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "macos")]
 pub(crate) fn run_cmd_output_with_status(
     cmd: &mut std::process::Command,
     timeout: std::time::Duration,
