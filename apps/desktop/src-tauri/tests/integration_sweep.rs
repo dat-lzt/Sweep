@@ -26,6 +26,7 @@ use sweep_lib::infra::diskmap_store;
 use sweep_lib::infra::history_store;
 use sweep_lib::infra::platform::{NamedLocation, PlatformAdapter};
 use sweep_lib::infra::settings_store;
+#[cfg(unix)]
 use sweep_lib::infra::trash_ops::remove_permanent_no_follow;
 use sweep_lib::services::apps_service::AppsService;
 use sweep_lib::services::clean_service::CleanService;
