@@ -933,13 +933,16 @@ mod tests {
             ],
         );
 
-        let sizes = extract_dir_sizes(&root, 2);
+        let sizes: Vec<(String, u64)> = extract_dir_sizes(&root, 2)
+            .into_iter()
+            .map(|(p, s)| (p.replace('\\', "/").trim_start_matches('/').to_string(), s))
+            .collect();
         assert_eq!(
             sizes,
             vec![
-                ("/root/d1".to_string(), 600),
-                ("/root/d1/sub".to_string(), 400),
-                ("/root/d2".to_string(), 400),
+                ("root/d1".to_string(), 600),
+                ("root/d1/sub".to_string(), 400),
+                ("root/d2".to_string(), 400),
             ]
         );
     }

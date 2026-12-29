@@ -741,12 +741,15 @@ mod tests {
         let home = tmp.path().join("home");
         let cfg = home.join(".cursor/mcp.json");
         fs::create_dir_all(cfg.parent().unwrap()).unwrap();
+        let existing_bin = tmp.path().join("existing-tool");
+        fs::write(&existing_bin, b"ok").unwrap();
+        let existing_cmd = existing_bin.to_string_lossy().to_string();
         fs::write(
             &cfg,
             serde_json::json!({
                 "mcpServers": {
                     "missing-bin": { "command": "/nonexistent/sweep-test-bin-xyz" },
-                    "existing-sh": { "command": "/bin/sh" },
+                    "existing-sh": { "command": existing_cmd },
                     "bare-npx": { "command": "npx" }
                 },
                 "hooks": {
@@ -830,9 +833,10 @@ mod tests {
             .unwrap();
         let sub_sha = String::from_utf8(sub_sha_out.stdout).unwrap();
         let sub_sha = sub_sha.trim();
+        let sub_url = sub_repo.to_string_lossy().replace('\\', "/");
         fs::write(
             wt_sub.join(".gitmodules"),
-            format!("[submodule \"ext\"]\n\tpath = ext\n\turl = {}\n", sub_repo.display()),
+            format!("[submodule \"ext\"]\n\tpath = ext\n\turl = {sub_url}\n"),
         )
         .unwrap();
         fs::create_dir_all(wt_sub.join("ext")).unwrap();

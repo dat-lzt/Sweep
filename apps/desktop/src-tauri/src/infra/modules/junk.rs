@@ -632,14 +632,14 @@ mod tests {
 
         let chrome = items
             .iter()
-            .find(|i| i.path.ends_with("Google/Chrome"))
+            .find(|i| i.path.replace('\\', "/").ends_with("Google/Chrome"))
             .unwrap();
         assert_eq!(chrome.locked_by, vec!["Chrome"]);
         assert!(!chrome.selected);
 
         let headless = items
             .iter()
-            .find(|i| i.path.ends_with("Google/Chrome-headless"))
+            .find(|i| i.path.replace('\\', "/").ends_with("Google/Chrome-headless"))
             .unwrap();
         assert!(headless.locked_by.is_empty());
         assert!(headless.selected);

@@ -378,12 +378,20 @@ mod tests {
         let mut reporter = ProgressReporter::new(ModuleId::Dev, &mut cb);
         let items = scan_dev(&ctx, &[], &mut reporter);
 
+        let d7_expected = d7_proj
+            .join("node_modules")
+            .to_string_lossy()
+            .replace('\\', "/");
+        let d8_expected = d8_proj
+            .join("node_modules")
+            .to_string_lossy()
+            .replace('\\', "/");
         assert!(
-            items.iter().any(|i| i.path == d7_proj.join("node_modules").to_string_lossy()),
+            items.iter().any(|i| i.path.replace('\\', "/") == d7_expected),
             "depth 7 artifact should be discovered: {items:?}"
         );
         assert!(
-            !items.iter().any(|i| i.path == d8_proj.join("node_modules").to_string_lossy()),
+            !items.iter().any(|i| i.path.replace('\\', "/") == d8_expected),
             "depth 8 artifact should NOT be discovered: {items:?}"
         );
     }
@@ -405,8 +413,12 @@ mod tests {
         let mut reporter = ProgressReporter::new(ModuleId::Dev, &mut cb);
         let items = scan_dev(&ctx, &[], &mut reporter);
 
-        assert!(items.iter().any(|i| i.path.contains("Projects/my-app/node_modules")));
-        assert!(!items.iter().any(|i| i.path.contains("Dropbox/")));
+        assert!(items
+            .iter()
+            .any(|i| i.path.replace('\\', "/").contains("Projects/my-app/node_modules")));
+        assert!(!items
+            .iter()
+            .any(|i| i.path.replace('\\', "/").contains("Dropbox/")));
     }
 
     #[test]
