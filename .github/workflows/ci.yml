@@ -22,8 +22,6 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: pnpm/action-setup@v4
-        with:
-          version: 10.5.2
 
       - uses: actions/setup-node@v4
         with:
@@ -59,10 +57,36 @@ jobs:
                   keys |= flatten(v, full) if isinstance(v, dict) else {full}
               return keys
 
-          zh = flatten(json.loads((root / "apps/desktop/src/i18n/messages/zh-CN.json").read_text(encoding="utf-8")))
-          en = flatten(json.loads((root / "apps/desktop/src/i18n/messages/en.json").read_text(encoding="utf-8")))
+          zh_data = json.loads((root / "apps/desktop/src/i18n/messages/zh-CN.json").read_text(encoding="utf-8"))
+          en_data = json.loads((root / "apps/desktop/src/i18n/messages/en.json").read_text(encoding="utf-8"))
+          zh = flatten(zh_data)
+          en = flatten(en_data)
           assert zh == en, (sorted(zh - en), sorted(en - zh))
-          print(f"Contract & i18n OK: {len(ts_cmds)} commands, {len(zh)} keys.")
+
+          def flatten_kv(obj, prefix=""):
+              items = {}
+              for k, v in obj.items():
+                  full = f"{prefix}.{k}" if prefix else k
+                  items.update(flatten_kv(v, full) if isinstance(v, dict) else {full: v})
+              return items
+
+          zh_kv, en_kv = flatten_kv(zh_data), flatten_kv(en_data)
+          empty = [k for k, v in {**zh_kv, **en_kv}.items() if not isinstance(v, str) or not v.strip()]
+          assert not empty, empty
+
+          err_block = contracts.split("export type ErrorCode =", 1)[1].split(";", 1)[0]
+          err_codes = set(re.findall(r'"([A-Z0-9_]+)"', err_block))
+          assert err_codes == set(zh_data.get("errors", {})) == set(en_data.get("errors", {})), err_codes
+
+          ph_re = re.compile(r"\{(\w+)\}")
+          ph_bad = [k for k in zh_kv if sorted(ph_re.findall(zh_kv[k])) != sorted(ph_re.findall(en_kv[k]))]
+          assert not ph_bad, ph_bad
+
+          trad = set("設置關於畫質縮放選擇檔案夾錯誤失敗壓縮開始處理轉碼輸出圖片動畫預覽檢視取消重試撤銷定位另存刪除瀏覽關閉開啟允許視窗語言外觀跟隨系統深色淺色簡體預設無損損耗鏡像翻轉") - set("设置关于画质缩放选择文件夹错误失败压缩开始处理转码输出图片动画预览检视取消重试撤销定位另存删除浏览关闭开启允许视窗语言外观跟随系统深色浅色简体预设无损损耗镜像翻转")
+          bad_trad = [(k, sorted(set(v) & trad)) for k, v in zh_kv.items() if set(v) & trad]
+          assert not bad_trad, bad_trad
+
+          print(f"Contract & i18n OK: {len(ts_cmds)} commands, {len(err_codes)} ErrorCodes, {len(zh)} keys.")
           PY
 
       - name: Typecheck contracts
@@ -82,7 +106,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, windows-latest]
+        os: [macos-15, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
